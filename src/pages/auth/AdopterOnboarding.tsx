@@ -12,6 +12,8 @@ import { Progress } from '@/components/ui/progress';
 import { adopterOnboardingSchema, type AdopterOnboardingInput } from '@/lib/validation/schemas';
 import { Heart, ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAuth } from '@/hooks/use-auth';
+import { supabase } from '@/integrations/supabase/client';
 
 const STEPS = [
   { id: 1, title: 'Moradia', fields: ['homeType', 'spaceM2', 'location'] },
@@ -21,6 +23,7 @@ const STEPS = [
 
 export default function AdopterOnboarding() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [currentStep, setCurrentStep] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -45,13 +48,60 @@ export default function AdopterOnboarding() {
 
   const onSubmit = async (data: AdopterOnboardingInput) => {
     setIsLoading(true);
-    
-    setTimeout(() => {
-      console.log('Onboarding data:', data);
-      toast.success('Perfil completo! Encontrando seus matches...');
+
+    if (!user) {
+      toast.error('Usuário não autenticado');
       setIsLoading(false);
-      navigate('/dashboard');
-    }, 1500);
+      navigate('/auth/login');
+      return;
+    }
+
+    // Determine if adopter has a yard based on home type
+    const hasYard = data.homeType === 'casa' || data.homeType === 'sitio';
+
+    // Create adopter profile
+    const { error: adopterError } = await supabase
+      .from('adopters')
+      .insert({
+        user_id: user.id,
+        home_type: data.homeType,
+        space_m2: data.spaceM2,
+        has_yard: hasYard,
+        hours_away_per_day: data.hoursAwayPerDay,
+        has_kids: data.hasKids,
+        has_elderly: data.hasElderly,
+        has_other_pets: false, // Will be added later
+        allergies: data.allergies,
+        budget: data.budget,
+        preferred_energy: data.preferences.energy || [],
+        preferred_personality: data.preferences.personality || [],
+        preferred_temperament: [],
+        lifestyle: 'moderado',
+        experience_level: 'basica',
+      });
+
+    if (adopterError) {
+      toast.error('Erro ao salvar perfil');
+      console.error(adopterError);
+      setIsLoading(false);
+      return;
+    }
+
+    // Assign adopter role
+    const { error: roleError } = await supabase
+      .from('user_roles')
+      .insert({
+        user_id: user.id,
+        role: 'adopter',
+      });
+
+    if (roleError) {
+      console.error('Role error:', roleError);
+    }
+
+    toast.success('Perfil completo! Bem-vindo ao PetMatch.');
+    setIsLoading(false);
+    navigate('/dashboard');
   };
 
   const nextStep = async () => {

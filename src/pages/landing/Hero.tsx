@@ -1,11 +1,22 @@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Link } from 'react-router-dom';
-import { Heart, Sparkles, TrendingUp } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Heart, Sparkles, TrendingUp, LogOut } from 'lucide-react';
 import { FadeIn } from '@/components/animations/FadeIn';
+import { useAuth } from '@/hooks/use-auth';
 import heroImage from '@/assets/hero-pet.jpg';
+import { toast } from 'sonner';
 
 export function Hero() {
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await signOut();
+    toast.success('Logout realizado com sucesso!');
+    navigate('/');
+  };
+
   return (
     <section className="relative min-h-[90vh] flex items-center overflow-hidden bg-gradient-to-br from-primary/5 via-background to-secondary/10">
       {/* Decorative elements */}
@@ -48,26 +59,52 @@ export function Hero() {
 
             <FadeIn delay={0.4}>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Button
-                  asChild
-                  size="lg"
-                  className="text-lg px-8 shadow-primary hover-lift"
-                >
-                  <Link to="/auth/adopter-signup">
-                    <Heart className="mr-2 h-5 w-5" />
-                    Sou Adotante
-                  </Link>
-                </Button>
-                <Button
-                  asChild
-                  size="lg"
-                  variant="outline"
-                  className="text-lg px-8 hover-lift"
-                >
-                  <Link to="/auth/institution-signup">
-                    Sou Instituição
-                  </Link>
-                </Button>
+                {user ? (
+                  <>
+                    <Button
+                      asChild
+                      size="lg"
+                      className="text-lg px-8 shadow-primary hover-lift"
+                    >
+                      <Link to="/dashboard">
+                        <Heart className="mr-2 h-5 w-5" />
+                        Ir para Dashboard
+                      </Link>
+                    </Button>
+                    <Button
+                      size="lg"
+                      variant="outline"
+                      className="text-lg px-8 hover-lift"
+                      onClick={handleLogout}
+                    >
+                      <LogOut className="mr-2 h-5 w-5" />
+                      Sair
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      asChild
+                      size="lg"
+                      className="text-lg px-8 shadow-primary hover-lift"
+                    >
+                      <Link to="/auth/adopter-signup">
+                        <Heart className="mr-2 h-5 w-5" />
+                        Sou Adotante
+                      </Link>
+                    </Button>
+                    <Button
+                      asChild
+                      size="lg"
+                      variant="outline"
+                      className="text-lg px-8 hover-lift"
+                    >
+                      <Link to="/auth/institution-signup">
+                        Sou Instituição
+                      </Link>
+                    </Button>
+                  </>
+                )}
               </div>
             </FadeIn>
 
