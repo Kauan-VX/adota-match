@@ -16,9 +16,9 @@ import { useAuth } from '@/hooks/use-auth';
 import { supabase } from '@/integrations/supabase/client';
 
 const STEPS = [
-  { id: 1, title: 'Moradia', fields: ['homeType', 'spaceM2', 'location'] },
-  { id: 2, title: 'Rotina', fields: ['hoursAwayPerDay', 'hasKids', 'hasElderly', 'allergies'] },
-  { id: 3, title: 'Preferências', fields: ['preferences', 'budget'] },
+  { id: 1, title: 'Moradia', fields: ['homeType', 'spaceM2'] },
+  { id: 2, title: 'Rotina', fields: ['hoursAwayPerDay', 'budget', 'hasKids', 'hasElderly', 'allergies'] },
+  { id: 3, title: 'Preferências', fields: ['preferences'] },
 ];
 
 export default function AdopterOnboarding() {
@@ -42,7 +42,6 @@ export default function AdopterOnboarding() {
         energy: [],
         personality: [],
       },
-      location: '',
     },
   });
 
@@ -59,10 +58,10 @@ export default function AdopterOnboarding() {
     // Determine if adopter has a yard based on home type
     const hasYard = data.homeType === 'casa' || data.homeType === 'sitio';
 
-    // Create adopter profile
+    // Create or update adopter profile (upsert to avoid duplicate key errors)
     const { error: adopterError } = await supabase
       .from('adopters')
-      .insert({
+      .upsert({
         user_id: user.id,
         home_type: data.homeType,
         space_m2: data.spaceM2,
@@ -78,6 +77,8 @@ export default function AdopterOnboarding() {
         preferred_temperament: [],
         lifestyle: 'moderado',
         experience_level: 'basica',
+      }, {
+        onConflict: 'user_id'
       });
 
     if (adopterError) {
@@ -87,12 +88,15 @@ export default function AdopterOnboarding() {
       return;
     }
 
-    // Assign adopter role
+    // Assign adopter role (ignore if already exists)
     const { error: roleError } = await supabase
       .from('user_roles')
-      .insert({
+      .upsert({
         user_id: user.id,
         role: 'adopter',
+      }, {
+        onConflict: 'user_id,role',
+        ignoreDuplicates: true
       });
 
     if (roleError) {
@@ -182,20 +186,6 @@ export default function AdopterOnboarding() {
                           <FormDescription>
                             Área aproximada do seu lar
                           </FormDescription>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name="location"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Cidade</FormLabel>
-                          <FormControl>
-                            <Input placeholder="São Paulo" {...field} />
-                          </FormControl>
                           <FormMessage />
                         </FormItem>
                       )}

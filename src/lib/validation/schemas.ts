@@ -117,10 +117,6 @@ export const adopterOnboardingSchema = z.object({
     personality: z.array(z.enum(['calmo', 'brincalhao', 'independente', 'afetuoso', 'protetor', 'sociavel']))
       .min(1, 'Selecione ao menos uma personalidade'),
   }),
-  location: z.string()
-    .trim()
-    .min(3, 'Localização deve ter no mínimo 3 caracteres')
-    .max(100, 'Localização deve ter no máximo 100 caracteres'),
 });
 
 export const petSchema = z.object({
