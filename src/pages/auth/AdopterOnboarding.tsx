@@ -1,0 +1,423 @@
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useNavigate } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Progress } from '@/components/ui/progress';
+import { adopterOnboardingSchema, type AdopterOnboardingInput } from '@/lib/validation/schemas';
+import { Heart, ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { toast } from 'sonner';
+
+const STEPS = [
+  { id: 1, title: 'Moradia', fields: ['homeType', 'spaceM2', 'location'] },
+  { id: 2, title: 'Rotina', fields: ['hoursAwayPerDay', 'hasKids', 'hasElderly', 'allergies'] },
+  { id: 3, title: 'Preferências', fields: ['preferences', 'budget'] },
+];
+
+export default function AdopterOnboarding() {
+  const navigate = useNavigate();
+  const [currentStep, setCurrentStep] = useState(1);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const form = useForm<AdopterOnboardingInput>({
+    resolver: zodResolver(adopterOnboardingSchema),
+    defaultValues: {
+      homeType: undefined,
+      spaceM2: 50,
+      hoursAwayPerDay: 8,
+      hasKids: false,
+      hasElderly: false,
+      allergies: false,
+      budget: 300,
+      preferences: {
+        size: [],
+        energy: [],
+        personality: [],
+      },
+      location: '',
+    },
+  });
+
+  const onSubmit = async (data: AdopterOnboardingInput) => {
+    setIsLoading(true);
+    
+    setTimeout(() => {
+      console.log('Onboarding data:', data);
+      toast.success('Perfil completo! Encontrando seus matches...');
+      setIsLoading(false);
+      navigate('/dashboard');
+    }, 1500);
+  };
+
+  const nextStep = async () => {
+    const currentFields = STEPS[currentStep - 1].fields;
+    const isValid = await form.trigger(currentFields as any);
+    
+    if (isValid && currentStep < STEPS.length) {
+      setCurrentStep(currentStep + 1);
+    }
+  };
+
+  const prevStep = () => {
+    if (currentStep > 1) {
+      setCurrentStep(currentStep - 1);
+    }
+  };
+
+  const progressPercent = (currentStep / STEPS.length) * 100;
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary/5 via-background to-secondary/10 p-4">
+      <div className="w-full max-w-2xl">
+        <Card>
+          <CardHeader className="text-center">
+            <div className="mx-auto mb-4 h-12 w-12 rounded-full bg-primary flex items-center justify-center">
+              <Heart className="h-6 w-6 text-primary-foreground" />
+            </div>
+            <CardTitle className="text-2xl">Complete seu Perfil</CardTitle>
+            <CardDescription>
+              Etapa {currentStep} de {STEPS.length}: {STEPS[currentStep - 1].title}
+            </CardDescription>
+            <Progress value={progressPercent} className="mt-4" />
+          </CardHeader>
+
+          <CardContent>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                {/* Step 1: Moradia */}
+                {currentStep === 1 && (
+                  <div className="space-y-4 animate-fade-in">
+                    <FormField
+                      control={form.control}
+                      name="homeType"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Tipo de Moradia</FormLabel>
+                          <Select onValueChange={field.onChange} value={field.value}>
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Selecione" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value="apartamento">Apartamento</SelectItem>
+                              <SelectItem value="casa">Casa</SelectItem>
+                              <SelectItem value="sitio">Sítio/Chácara</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="spaceM2"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Espaço Disponível (m²)</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="number"
+                              placeholder="80"
+                              {...field}
+                              onChange={(e) => field.onChange(Number(e.target.value))}
+                            />
+                          </FormControl>
+                          <FormDescription>
+                            Área aproximada do seu lar
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="location"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Cidade</FormLabel>
+                          <FormControl>
+                            <Input placeholder="São Paulo" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                )}
+
+                {/* Step 2: Rotina */}
+                {currentStep === 2 && (
+                  <div className="space-y-4 animate-fade-in">
+                    <FormField
+                      control={form.control}
+                      name="hoursAwayPerDay"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Horas Fora de Casa por Dia</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="number"
+                              min="0"
+                              max="24"
+                              placeholder="8"
+                              {...field}
+                              onChange={(e) => field.onChange(Number(e.target.value))}
+                            />
+                          </FormControl>
+                          <FormDescription>
+                            Quantas horas você fica ausente diariamente?
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="budget"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Orçamento Mensal (R$)</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="number"
+                              placeholder="300"
+                              {...field}
+                              onChange={(e) => field.onChange(Number(e.target.value))}
+                            />
+                          </FormControl>
+                          <FormDescription>
+                            Valor para alimentação, cuidados veterinários, etc.
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <div className="space-y-3">
+                      <FormField
+                        control={form.control}
+                        name="hasKids"
+                        render={({ field }) => (
+                          <FormItem className="flex flex-row items-start space-x-3 space-y-0">
+                            <FormControl>
+                              <Checkbox
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                              />
+                            </FormControl>
+                            <div className="space-y-1 leading-none">
+                              <FormLabel>Tenho crianças em casa</FormLabel>
+                            </div>
+                          </FormItem>
+                        )}
+                      />
+
+                      <FormField
+                        control={form.control}
+                        name="hasElderly"
+                        render={({ field }) => (
+                          <FormItem className="flex flex-row items-start space-x-3 space-y-0">
+                            <FormControl>
+                              <Checkbox
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                              />
+                            </FormControl>
+                            <div className="space-y-1 leading-none">
+                              <FormLabel>Tenho idosos em casa</FormLabel>
+                            </div>
+                          </FormItem>
+                        )}
+                      />
+
+                      <FormField
+                        control={form.control}
+                        name="allergies"
+                        render={({ field }) => (
+                          <FormItem className="flex flex-row items-start space-x-3 space-y-0">
+                            <FormControl>
+                              <Checkbox
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                              />
+                            </FormControl>
+                            <div className="space-y-1 leading-none">
+                              <FormLabel>Alguém tem alergia a pelos</FormLabel>
+                            </div>
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Step 3: Preferências */}
+                {currentStep === 3 && (
+                  <div className="space-y-4 animate-fade-in">
+                    <FormField
+                      control={form.control}
+                      name="preferences.size"
+                      render={() => (
+                        <FormItem>
+                          <FormLabel>Porte Preferido</FormLabel>
+                          <div className="grid grid-cols-3 gap-3">
+                            {(['pequeno', 'medio', 'grande'] as const).map((size) => (
+                              <FormField
+                                key={size}
+                                control={form.control}
+                                name="preferences.size"
+                                render={({ field }) => (
+                                  <FormItem className="flex flex-row items-start space-x-3 space-y-0">
+                                    <FormControl>
+                                      <Checkbox
+                                        checked={field.value?.includes(size)}
+                                        onCheckedChange={(checked) => {
+                                          const current = field.value || [];
+                                          return checked
+                                            ? field.onChange([...current, size])
+                                            : field.onChange(
+                                                current.filter((val) => val !== size)
+                                              );
+                                        }}
+                                      />
+                                    </FormControl>
+                                    <FormLabel className="font-normal capitalize">
+                                      {size}
+                                    </FormLabel>
+                                  </FormItem>
+                                )}
+                              />
+                            ))}
+                          </div>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="preferences.energy"
+                      render={() => (
+                        <FormItem>
+                          <FormLabel>Nível de Energia</FormLabel>
+                          <div className="grid grid-cols-3 gap-3">
+                            {(['baixa', 'media', 'alta'] as const).map((energy) => (
+                              <FormField
+                                key={energy}
+                                control={form.control}
+                                name="preferences.energy"
+                                render={({ field }) => (
+                                  <FormItem className="flex flex-row items-start space-x-3 space-y-0">
+                                    <FormControl>
+                                      <Checkbox
+                                        checked={field.value?.includes(energy)}
+                                        onCheckedChange={(checked) => {
+                                          const current = field.value || [];
+                                          return checked
+                                            ? field.onChange([...current, energy])
+                                            : field.onChange(
+                                                current.filter((val) => val !== energy)
+                                              );
+                                        }}
+                                      />
+                                    </FormControl>
+                                    <FormLabel className="font-normal capitalize">
+                                      {energy}
+                                    </FormLabel>
+                                  </FormItem>
+                                )}
+                              />
+                            ))}
+                          </div>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="preferences.personality"
+                      render={() => (
+                        <FormItem>
+                          <FormLabel>Personalidade</FormLabel>
+                          <div className="grid grid-cols-2 gap-3">
+                            {(['calmo', 'brincalhao', 'independente', 'afetuoso', 'protetor', 'sociavel'] as const).map((personality) => (
+                              <FormField
+                                key={personality}
+                                control={form.control}
+                                name="preferences.personality"
+                                render={({ field }) => (
+                                  <FormItem className="flex flex-row items-start space-x-3 space-y-0">
+                                    <FormControl>
+                                      <Checkbox
+                                        checked={field.value?.includes(personality)}
+                                        onCheckedChange={(checked) => {
+                                          const current = field.value || [];
+                                          return checked
+                                            ? field.onChange([...current, personality])
+                                            : field.onChange(
+                                                current.filter((val) => val !== personality)
+                                              );
+                                        }}
+                                      />
+                                    </FormControl>
+                                    <FormLabel className="font-normal capitalize">
+                                      {personality}
+                                    </FormLabel>
+                                  </FormItem>
+                                )}
+                              />
+                            ))}
+                          </div>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                )}
+
+                {/* Navigation Buttons */}
+                <div className="flex justify-between pt-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={prevStep}
+                    disabled={currentStep === 1}
+                  >
+                    <ArrowLeft className="mr-2 h-4 w-4" />
+                    Voltar
+                  </Button>
+
+                  {currentStep < STEPS.length ? (
+                    <Button type="button" onClick={nextStep}>
+                      Próximo
+                      <ArrowRight className="ml-2 h-4 w-4" />
+                    </Button>
+                  ) : (
+                    <Button type="submit" disabled={isLoading}>
+                      {isLoading ? 'Finalizando...' : (
+                        <>
+                          Finalizar
+                          <Check className="ml-2 h-4 w-4" />
+                        </>
+                      )}
+                    </Button>
+                  )}
+                </div>
+              </form>
+            </Form>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
