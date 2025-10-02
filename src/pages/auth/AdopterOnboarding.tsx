@@ -55,13 +55,11 @@ export default function AdopterOnboarding() {
       return;
     }
 
-    // Determine if adopter has a yard based on home type
-    const hasYard = data.homeType === 'casa' || data.homeType === 'sitio';
+    try {
+      // Determine if adopter has a yard based on home type
+      const hasYard = data.homeType === 'casa' || data.homeType === 'sitio';
 
-    // Create or update adopter profile (upsert to avoid duplicate key errors)
-    const { error: adopterError } = await supabase
-      .from('adopters')
-      .upsert({
+      const adopterData = {
         user_id: user.id,
         home_type: data.homeType,
         space_m2: data.spaceM2,
@@ -69,43 +67,70 @@ export default function AdopterOnboarding() {
         hours_away_per_day: data.hoursAwayPerDay,
         has_kids: data.hasKids,
         has_elderly: data.hasElderly,
-        has_other_pets: false, // Will be added later
+        has_other_pets: false,
         allergies: data.allergies,
         budget: data.budget,
         preferred_energy: data.preferences.energy || [],
         preferred_personality: data.preferences.personality || [],
         preferred_temperament: [],
-        lifestyle: 'moderado',
-        experience_level: 'basica',
-      }, {
-        onConflict: 'user_id'
-      });
+        lifestyle: 'moderado' as const,
+        experience_level: 'basica' as const,
+      };
 
-    if (adopterError) {
-      toast.error('Erro ao salvar perfil');
-      console.error(adopterError);
+      // Check if adopter profile exists
+      const { data: existingAdopter } = await supabase
+        .from('adopters')
+        .select('id')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (existingAdopter) {
+        // Update existing profile
+        const { error: updateError } = await supabase
+          .from('adopters')
+          .update(adopterData)
+          .eq('user_id', user.id);
+
+        if (updateError) throw updateError;
+      } else {
+        // Insert new profile
+        const { error: insertError } = await supabase
+          .from('adopters')
+          .insert(adopterData);
+
+        if (insertError) throw insertError;
+      }
+
+      // Check if role exists
+      const { data: existingRole } = await supabase
+        .from('user_roles')
+        .select('id')
+        .eq('user_id', user.id)
+        .eq('role', 'adopter')
+        .maybeSingle();
+
+      if (!existingRole) {
+        // Insert role only if it doesn't exist
+        const { error: roleError } = await supabase
+          .from('user_roles')
+          .insert({
+            user_id: user.id,
+            role: 'adopter',
+          });
+
+        if (roleError) {
+          console.error('Role error:', roleError);
+        }
+      }
+
+      toast.success('Perfil completo! Bem-vindo ao PetMatch.');
       setIsLoading(false);
-      return;
+      navigate('/dashboard');
+    } catch (error: any) {
+      toast.error('Erro ao salvar perfil');
+      console.error('Onboarding error:', error);
+      setIsLoading(false);
     }
-
-    // Assign adopter role (ignore if already exists)
-    const { error: roleError } = await supabase
-      .from('user_roles')
-      .upsert({
-        user_id: user.id,
-        role: 'adopter',
-      }, {
-        onConflict: 'user_id,role',
-        ignoreDuplicates: true
-      });
-
-    if (roleError) {
-      console.error('Role error:', roleError);
-    }
-
-    toast.success('Perfil completo! Bem-vindo ao PetMatch.');
-    setIsLoading(false);
-    navigate('/dashboard');
   };
 
   const nextStep = async () => {
