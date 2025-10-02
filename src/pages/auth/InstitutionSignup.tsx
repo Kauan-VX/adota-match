@@ -77,9 +77,11 @@ export default function InstitutionSignup() {
     // Get the created user
     const { data: { user } } = await supabase.auth.getUser();
     
+    // If no user, email confirmation is required
     if (!user) {
-      toast.error('Erro ao criar perfil');
+      toast.success('Cadastro realizado! Verifique seu email para confirmar a conta.');
       setIsLoading(false);
+      navigate('/auth/login');
       return;
     }
 
