@@ -37,9 +37,9 @@ export default function InstitutionSignup() {
     
     setTimeout(() => {
       console.log('Institution signup:', data);
-      toast.success('Cadastro realizado! Aguarde aprovação.');
+      toast.success('Cadastro realizado! Redirecionando para seu painel...');
       setIsLoading(false);
-      navigate('/');
+      navigate('/institution');
     }, 1500);
   };
 

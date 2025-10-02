@@ -47,6 +47,11 @@ export function Footer() {
                   Histórias de Sucesso
                 </a>
               </li>
+              <li>
+                <Link to="/admin" className="text-muted-foreground/60 hover:text-primary transition-colors text-xs">
+                  Admin
+                </Link>
+              </li>
             </ul>
           </div>
 
