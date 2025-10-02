@@ -16,9 +16,13 @@ export type Database = {
     Tables: {
       adopters: {
         Row: {
+          allergies: boolean | null
           budget: number
+          cep: string | null
+          complement: string | null
           created_at: string | null
           experience_level: Database["public"]["Enums"]["experience_level"]
+          has_elderly: boolean | null
           has_kids: boolean | null
           has_other_pets: boolean | null
           has_yard: boolean | null
@@ -27,18 +31,26 @@ export type Database = {
           id: string
           is_suspended: boolean | null
           lifestyle: Database["public"]["Enums"]["lifestyle"]
+          neighborhood: string | null
+          number: string | null
           preferred_energy: string[] | null
           preferred_personality: string[] | null
           preferred_temperament: string[] | null
           space_m2: number
+          state: string | null
+          street: string | null
           suspension_reason: string | null
           updated_at: string | null
           user_id: string
         }
         Insert: {
+          allergies?: boolean | null
           budget: number
+          cep?: string | null
+          complement?: string | null
           created_at?: string | null
           experience_level: Database["public"]["Enums"]["experience_level"]
+          has_elderly?: boolean | null
           has_kids?: boolean | null
           has_other_pets?: boolean | null
           has_yard?: boolean | null
@@ -47,18 +59,26 @@ export type Database = {
           id?: string
           is_suspended?: boolean | null
           lifestyle: Database["public"]["Enums"]["lifestyle"]
+          neighborhood?: string | null
+          number?: string | null
           preferred_energy?: string[] | null
           preferred_personality?: string[] | null
           preferred_temperament?: string[] | null
           space_m2: number
+          state?: string | null
+          street?: string | null
           suspension_reason?: string | null
           updated_at?: string | null
           user_id: string
         }
         Update: {
+          allergies?: boolean | null
           budget?: number
+          cep?: string | null
+          complement?: string | null
           created_at?: string | null
           experience_level?: Database["public"]["Enums"]["experience_level"]
+          has_elderly?: boolean | null
           has_kids?: boolean | null
           has_other_pets?: boolean | null
           has_yard?: boolean | null
@@ -67,10 +87,14 @@ export type Database = {
           id?: string
           is_suspended?: boolean | null
           lifestyle?: Database["public"]["Enums"]["lifestyle"]
+          neighborhood?: string | null
+          number?: string | null
           preferred_energy?: string[] | null
           preferred_personality?: string[] | null
           preferred_temperament?: string[] | null
           space_m2?: number
+          state?: string | null
+          street?: string | null
           suspension_reason?: string | null
           updated_at?: string | null
           user_id?: string
@@ -134,15 +158,21 @@ export type Database = {
       institutions: {
         Row: {
           address: string
+          cep: string | null
           city: string
           cnpj: string
+          complement: string | null
           created_at: string | null
           description: string | null
           id: string
           is_suspended: boolean | null
           name: string
+          neighborhood: string | null
+          number: string | null
           phone: string
+          policies: string | null
           state: string
+          street: string | null
           suspension_reason: string | null
           updated_at: string | null
           user_id: string
@@ -150,15 +180,21 @@ export type Database = {
         }
         Insert: {
           address: string
+          cep?: string | null
           city: string
           cnpj: string
+          complement?: string | null
           created_at?: string | null
           description?: string | null
           id?: string
           is_suspended?: boolean | null
           name: string
+          neighborhood?: string | null
+          number?: string | null
           phone: string
+          policies?: string | null
           state: string
+          street?: string | null
           suspension_reason?: string | null
           updated_at?: string | null
           user_id: string
@@ -166,15 +202,21 @@ export type Database = {
         }
         Update: {
           address?: string
+          cep?: string | null
           city?: string
           cnpj?: string
+          complement?: string | null
           created_at?: string | null
           description?: string | null
           id?: string
           is_suspended?: boolean | null
           name?: string
+          neighborhood?: string | null
+          number?: string | null
           phone?: string
+          policies?: string | null
           state?: string
+          street?: string | null
           suspension_reason?: string | null
           updated_at?: string | null
           user_id?: string
@@ -352,31 +394,52 @@ export type Database = {
       profiles: {
         Row: {
           avatar_url: string | null
+          cep: string | null
+          city: string | null
+          complement: string | null
           created_at: string | null
           email: string
           full_name: string
           id: string
+          neighborhood: string | null
+          number: string | null
           phone: string | null
+          state: string | null
+          street: string | null
           updated_at: string | null
           user_id: string
         }
         Insert: {
           avatar_url?: string | null
+          cep?: string | null
+          city?: string | null
+          complement?: string | null
           created_at?: string | null
           email: string
           full_name: string
           id?: string
+          neighborhood?: string | null
+          number?: string | null
           phone?: string | null
+          state?: string | null
+          street?: string | null
           updated_at?: string | null
           user_id: string
         }
         Update: {
           avatar_url?: string | null
+          cep?: string | null
+          city?: string | null
+          complement?: string | null
           created_at?: string | null
           email?: string
           full_name?: string
           id?: string
+          neighborhood?: string | null
+          number?: string | null
           phone?: string | null
+          state?: string | null
+          street?: string | null
           updated_at?: string | null
           user_id?: string
         }
