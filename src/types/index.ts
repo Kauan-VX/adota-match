@@ -65,7 +65,13 @@ export interface Institution {
   email: string;
   phone: string;
   address: string;
+  cep: string;
+  street: string;
+  number: string;
+  complement?: string;
+  neighborhood: string;
   city: string;
+  state: string;
   description: string;
   policies: string;
   avatar?: string;

@@ -12,7 +12,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { 
   Shield, Users, Building2, PawPrint, TrendingUp, CheckCircle, 
   AlertCircle, Search, ArrowUpDown, Trash2, Eye, Calendar,
-  Phone, Mail, FileText, MapPin, Award, TrendingDown
+  Phone, Mail, FileText, MapPin, Award, TrendingDown, MessageSquare, Ban, List
 } from 'lucide-react';
 import { mockPets, mockInstitutions, mockUsers, mockInstitutionStats } from '@/lib/mock/seed';
 import { Link } from 'react-router-dom';
@@ -22,6 +22,9 @@ import {
   LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
 } from 'recharts';
+import { SendMessageModal } from '@/components/modals/SendMessageModal';
+import { SuspendAccountModal } from '@/components/modals/SuspendAccountModal';
+import { ViewPetsModal } from '@/components/modals/ViewPetsModal';
 
 type SortField = 'name' | 'email' | 'createdAt' | 'applicationsInProgress' | 'adoptedPets' | 'totalPets' | 'petsInValidation' | 'completedAdoptions';
 type SortOrder = 'asc' | 'desc';
@@ -38,6 +41,24 @@ export default function AdminDashboard() {
   const [institutionSort, setInstitutionSort] = useState<{ field: SortField; order: SortOrder }>({ 
     field: 'createdAt', 
     order: 'desc' 
+  });
+  
+  // Modal states
+  const [messageModal, setMessageModal] = useState<{ open: boolean; name: string; email: string; type: 'user' | 'institution' }>({
+    open: false,
+    name: '',
+    email: '',
+    type: 'user'
+  });
+  const [suspendModal, setSuspendModal] = useState<{ open: boolean; name: string; type: 'user' | 'institution' }>({
+    open: false,
+    name: '',
+    type: 'user'
+  });
+  const [petsModal, setPetsModal] = useState<{ open: boolean; institutionId: string; institutionName: string }>({
+    open: false,
+    institutionId: '',
+    institutionName: ''
   });
 
   // Analytics mock data
@@ -62,7 +83,14 @@ export default function AdminDashboard() {
     pets: mockInstitutionStats[idx]?.totalPets || 0,
   }));
 
-  const COLORS = ['hsl(var(--primary))', 'hsl(var(--secondary))', 'hsl(var(--accent))'];
+  // Enhanced color palette for charts
+  const COLORS = [
+    'hsl(142 68% 35%)',  // primary green
+    'hsl(82 78% 50%)',   // lime green
+    'hsl(199 89% 48%)',  // info blue
+    'hsl(45 93% 47%)',   // warning yellow
+    'hsl(343 81% 48%)',  // destructive red
+  ];
 
   const handleSort = (field: SortField, type: 'user' | 'institution') => {
     if (type === 'user') {
@@ -520,26 +548,57 @@ export default function AdminDashboard() {
                   <CardDescription>Comparativo de aplicações e adoções concluídas</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <ResponsiveContainer width="100%" height={300}>
+                  <ResponsiveContainer width="100%" height={350}>
                     <LineChart data={adoptionTrendData}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="month" />
-                      <YAxis />
-                      <Tooltip />
-                      <Legend />
+                      <defs>
+                        <linearGradient id="colorAdocoes" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="hsl(142 68% 35%)" stopOpacity={0.8}/>
+                          <stop offset="95%" stopColor="hsl(142 68% 35%)" stopOpacity={0.1}/>
+                        </linearGradient>
+                        <linearGradient id="colorAplicacoes" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="hsl(199 89% 48%)" stopOpacity={0.8}/>
+                          <stop offset="95%" stopColor="hsl(199 89% 48%)" stopOpacity={0.1}/>
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.3} />
+                      <XAxis 
+                        dataKey="month" 
+                        stroke="hsl(var(--muted-foreground))"
+                        style={{ fontSize: '12px' }}
+                      />
+                      <YAxis 
+                        stroke="hsl(var(--muted-foreground))"
+                        style={{ fontSize: '12px' }}
+                      />
+                      <Tooltip 
+                        contentStyle={{ 
+                          backgroundColor: 'hsl(var(--card))', 
+                          border: '1px solid hsl(var(--border))',
+                          borderRadius: '8px'
+                        }}
+                      />
+                      <Legend 
+                        wrapperStyle={{ paddingTop: '20px' }}
+                      />
                       <Line 
                         type="monotone" 
                         dataKey="adocoes" 
-                        stroke="hsl(var(--primary))" 
-                        strokeWidth={2}
-                        name="Adoções"
+                        stroke="hsl(142 68% 35%)" 
+                        strokeWidth={3}
+                        fill="url(#colorAdocoes)"
+                        name="Adoções Concluídas"
+                        dot={{ fill: 'hsl(142 68% 35%)', strokeWidth: 2, r: 5 }}
+                        activeDot={{ r: 8 }}
                       />
                       <Line 
                         type="monotone" 
                         dataKey="aplicacoes" 
-                        stroke="hsl(var(--secondary))" 
-                        strokeWidth={2}
-                        name="Aplicações"
+                        stroke="hsl(199 89% 48%)" 
+                        strokeWidth={3}
+                        fill="url(#colorAplicacoes)"
+                        name="Novas Aplicações"
+                        dot={{ fill: 'hsl(199 89% 48%)', strokeWidth: 2, r: 5 }}
+                        activeDot={{ r: 8 }}
                       />
                     </LineChart>
                   </ResponsiveContainer>
@@ -554,23 +613,38 @@ export default function AdminDashboard() {
                     <CardDescription>Pets disponíveis por tamanho</CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <ResponsiveContainer width="100%" height={250}>
+                    <ResponsiveContainer width="100%" height={300}>
                       <PieChart>
                         <Pie
                           data={petSizeDistribution}
                           cx="50%"
                           cy="50%"
-                          labelLine={false}
+                          labelLine={{
+                            stroke: 'hsl(var(--muted-foreground))',
+                            strokeWidth: 1
+                          }}
                           label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                          outerRadius={80}
-                          fill="#8884d8"
+                          outerRadius={90}
+                          innerRadius={50}
+                          paddingAngle={2}
                           dataKey="value"
                         >
                           {petSizeDistribution.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                            <Cell 
+                              key={`cell-${index}`} 
+                              fill={COLORS[index % COLORS.length]}
+                              stroke="hsl(var(--background))"
+                              strokeWidth={2}
+                            />
                           ))}
                         </Pie>
-                        <Tooltip />
+                        <Tooltip 
+                          contentStyle={{ 
+                            backgroundColor: 'hsl(var(--card))', 
+                            border: '1px solid hsl(var(--border))',
+                            borderRadius: '8px'
+                          }}
+                        />
                       </PieChart>
                     </ResponsiveContainer>
                   </CardContent>
@@ -583,15 +657,49 @@ export default function AdminDashboard() {
                     <CardDescription>Adoções concluídas por instituição</CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <ResponsiveContainer width="100%" height={250}>
+                    <ResponsiveContainer width="100%" height={300}>
                       <BarChart data={institutionPerformance}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="name" />
-                        <YAxis />
-                        <Tooltip />
-                        <Legend />
-                        <Bar dataKey="adocoes" fill="hsl(var(--primary))" name="Adoções" />
-                        <Bar dataKey="pets" fill="hsl(var(--secondary))" name="Pets Cadastrados" />
+                        <defs>
+                          <linearGradient id="barAdocoes" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="hsl(142 68% 35%)" stopOpacity={0.9}/>
+                            <stop offset="100%" stopColor="hsl(142 68% 35%)" stopOpacity={0.6}/>
+                          </linearGradient>
+                          <linearGradient id="barPets" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="hsl(82 78% 50%)" stopOpacity={0.9}/>
+                            <stop offset="100%" stopColor="hsl(82 78% 50%)" stopOpacity={0.6}/>
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.3} />
+                        <XAxis 
+                          dataKey="name" 
+                          stroke="hsl(var(--muted-foreground))"
+                          style={{ fontSize: '12px' }}
+                        />
+                        <YAxis 
+                          stroke="hsl(var(--muted-foreground))"
+                          style={{ fontSize: '12px' }}
+                        />
+                        <Tooltip 
+                          contentStyle={{ 
+                            backgroundColor: 'hsl(var(--card))', 
+                            border: '1px solid hsl(var(--border))',
+                            borderRadius: '8px'
+                          }}
+                          cursor={{ fill: 'hsl(var(--muted))', opacity: 0.3 }}
+                        />
+                        <Legend wrapperStyle={{ paddingTop: '20px' }} />
+                        <Bar 
+                          dataKey="adocoes" 
+                          fill="url(#barAdocoes)" 
+                          name="Adoções Concluídas"
+                          radius={[8, 8, 0, 0]}
+                        />
+                        <Bar 
+                          dataKey="pets" 
+                          fill="url(#barPets)" 
+                          name="Pets Cadastrados"
+                          radius={[8, 8, 0, 0]}
+                        />
                       </BarChart>
                     </ResponsiveContainer>
                   </CardContent>
@@ -697,12 +805,38 @@ export default function AdminDashboard() {
                 </div>
               </div>
 
+              <div>
+                <h4 className="font-semibold mb-2">Endereço</h4>
+                <div className="space-y-1 text-sm text-muted-foreground">
+                  <p>{selectedUser.street}, {selectedUser.number} {selectedUser.complement && `- ${selectedUser.complement}`}</p>
+                  <p>{selectedUser.neighborhood} - {selectedUser.city}/{selectedUser.state}</p>
+                  <p>CEP: {selectedUser.cep}</p>
+                </div>
+              </div>
+
               <div className="pt-4 border-t">
                 <h4 className="font-semibold mb-2">Ações</h4>
                 <div className="flex gap-2">
-                  <Button variant="outline" size="sm">Enviar Mensagem</Button>
-                  <Button variant="outline" size="sm">Ver Histórico</Button>
-                  <Button variant="destructive" size="sm">Suspender Conta</Button>
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => setMessageModal({ open: true, name: selectedUser.name, email: selectedUser.email, type: 'user' })}
+                  >
+                    <MessageSquare className="h-4 w-4 mr-2" />
+                    Enviar Mensagem
+                  </Button>
+                  <Button variant="outline" size="sm">
+                    <List className="h-4 w-4 mr-2" />
+                    Ver Histórico
+                  </Button>
+                  <Button 
+                    variant="destructive" 
+                    size="sm"
+                    onClick={() => setSuspendModal({ open: true, name: selectedUser.name, type: 'user' })}
+                  >
+                    <Ban className="h-4 w-4 mr-2" />
+                    Suspender Conta
+                  </Button>
                 </div>
               </div>
             </div>
@@ -764,11 +898,6 @@ export default function AdminDashboard() {
                 </div>
 
                 <div>
-                  <h4 className="font-semibold mb-2">Endereço</h4>
-                  <p className="text-sm text-muted-foreground">{selectedInstitution.address}</p>
-                </div>
-
-                <div>
                   <h4 className="font-semibold mb-2">Descrição</h4>
                   <p className="text-sm text-muted-foreground">{selectedInstitution.description}</p>
                 </div>
@@ -797,18 +926,73 @@ export default function AdminDashboard() {
                 </div>
               </div>
 
+              <div>
+                <h4 className="font-semibold mb-2">Endereço Completo</h4>
+                <div className="space-y-1 text-sm text-muted-foreground">
+                  <p>{selectedInstitution.street}, {selectedInstitution.number} {selectedInstitution.complement && `- ${selectedInstitution.complement}`}</p>
+                  <p>{selectedInstitution.neighborhood} - {selectedInstitution.city}/{selectedInstitution.state}</p>
+                  <p>CEP: {selectedInstitution.cep}</p>
+                </div>
+              </div>
+
               <div className="pt-4 border-t">
                 <h4 className="font-semibold mb-2">Ações</h4>
                 <div className="flex gap-2">
-                  <Button variant="outline" size="sm">Enviar Mensagem</Button>
-                  <Button variant="outline" size="sm">Ver Pets</Button>
-                  <Button variant="destructive" size="sm">Suspender</Button>
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => setMessageModal({ open: true, name: selectedInstitution.name, email: selectedInstitution.email, type: 'institution' })}
+                  >
+                    <MessageSquare className="h-4 w-4 mr-2" />
+                    Enviar Mensagem
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => setPetsModal({ open: true, institutionId: selectedInstitution.id, institutionName: selectedInstitution.name })}
+                  >
+                    <PawPrint className="h-4 w-4 mr-2" />
+                    Ver Pets
+                  </Button>
+                  <Button 
+                    variant="destructive" 
+                    size="sm"
+                    onClick={() => setSuspendModal({ open: true, name: selectedInstitution.name, type: 'institution' })}
+                  >
+                    <Ban className="h-4 w-4 mr-2" />
+                    Suspender Conta
+                  </Button>
                 </div>
               </div>
             </div>
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Message Modal */}
+      <SendMessageModal
+        open={messageModal.open}
+        onOpenChange={(open) => setMessageModal({ ...messageModal, open })}
+        recipientName={messageModal.name}
+        recipientEmail={messageModal.email}
+        recipientType={messageModal.type}
+      />
+
+      {/* Suspend Account Modal */}
+      <SuspendAccountModal
+        open={suspendModal.open}
+        onOpenChange={(open) => setSuspendModal({ ...suspendModal, open })}
+        accountName={suspendModal.name}
+        accountType={suspendModal.type}
+      />
+
+      {/* View Pets Modal */}
+      <ViewPetsModal
+        open={petsModal.open}
+        onOpenChange={(open) => setPetsModal({ ...petsModal, open })}
+        institutionId={petsModal.institutionId}
+        institutionName={petsModal.institutionName}
+      />
     </div>
   );
 }
