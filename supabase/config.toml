@@ -1,1 +1,4 @@
 project_id = "zcuuogfjcttxwkwerhwb"
+
+[functions.calculate-match]
+verify_jwt = false
