@@ -14,16 +14,439 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      adopters: {
+        Row: {
+          budget: number
+          created_at: string | null
+          experience_level: Database["public"]["Enums"]["experience_level"]
+          has_kids: boolean | null
+          has_other_pets: boolean | null
+          has_yard: boolean | null
+          home_type: Database["public"]["Enums"]["home_type"]
+          hours_away_per_day: number
+          id: string
+          is_suspended: boolean | null
+          lifestyle: Database["public"]["Enums"]["lifestyle"]
+          preferred_energy: string[] | null
+          preferred_personality: string[] | null
+          preferred_temperament: string[] | null
+          space_m2: number
+          suspension_reason: string | null
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          budget: number
+          created_at?: string | null
+          experience_level: Database["public"]["Enums"]["experience_level"]
+          has_kids?: boolean | null
+          has_other_pets?: boolean | null
+          has_yard?: boolean | null
+          home_type: Database["public"]["Enums"]["home_type"]
+          hours_away_per_day: number
+          id?: string
+          is_suspended?: boolean | null
+          lifestyle: Database["public"]["Enums"]["lifestyle"]
+          preferred_energy?: string[] | null
+          preferred_personality?: string[] | null
+          preferred_temperament?: string[] | null
+          space_m2: number
+          suspension_reason?: string | null
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          budget?: number
+          created_at?: string | null
+          experience_level?: Database["public"]["Enums"]["experience_level"]
+          has_kids?: boolean | null
+          has_other_pets?: boolean | null
+          has_yard?: boolean | null
+          home_type?: Database["public"]["Enums"]["home_type"]
+          hours_away_per_day?: number
+          id?: string
+          is_suspended?: boolean | null
+          lifestyle?: Database["public"]["Enums"]["lifestyle"]
+          preferred_energy?: string[] | null
+          preferred_personality?: string[] | null
+          preferred_temperament?: string[] | null
+          space_m2?: number
+          suspension_reason?: string | null
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      applications: {
+        Row: {
+          additional_info: string | null
+          additional_questions: Json | null
+          adopter_id: string
+          compatibility_score: number | null
+          created_at: string | null
+          id: string
+          motivation: string
+          pet_id: string
+          status: Database["public"]["Enums"]["application_status"] | null
+          updated_at: string | null
+        }
+        Insert: {
+          additional_info?: string | null
+          additional_questions?: Json | null
+          adopter_id: string
+          compatibility_score?: number | null
+          created_at?: string | null
+          id?: string
+          motivation: string
+          pet_id: string
+          status?: Database["public"]["Enums"]["application_status"] | null
+          updated_at?: string | null
+        }
+        Update: {
+          additional_info?: string | null
+          additional_questions?: Json | null
+          adopter_id?: string
+          compatibility_score?: number | null
+          created_at?: string | null
+          id?: string
+          motivation?: string
+          pet_id?: string
+          status?: Database["public"]["Enums"]["application_status"] | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "applications_adopter_id_fkey"
+            columns: ["adopter_id"]
+            isOneToOne: false
+            referencedRelation: "adopters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "applications_pet_id_fkey"
+            columns: ["pet_id"]
+            isOneToOne: false
+            referencedRelation: "pets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      institutions: {
+        Row: {
+          address: string
+          city: string
+          cnpj: string
+          created_at: string | null
+          description: string | null
+          id: string
+          is_suspended: boolean | null
+          name: string
+          phone: string
+          state: string
+          suspension_reason: string | null
+          updated_at: string | null
+          user_id: string
+          website: string | null
+        }
+        Insert: {
+          address: string
+          city: string
+          cnpj: string
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          is_suspended?: boolean | null
+          name: string
+          phone: string
+          state: string
+          suspension_reason?: string | null
+          updated_at?: string | null
+          user_id: string
+          website?: string | null
+        }
+        Update: {
+          address?: string
+          city?: string
+          cnpj?: string
+          created_at?: string | null
+          description?: string | null
+          id?: string
+          is_suspended?: boolean | null
+          name?: string
+          phone?: string
+          state?: string
+          suspension_reason?: string | null
+          updated_at?: string | null
+          user_id?: string
+          website?: string | null
+        }
+        Relationships: []
+      }
+      matches: {
+        Row: {
+          adopter_id: string
+          ai_analysis: string | null
+          compatibility_score: number
+          created_at: string | null
+          factors: Json | null
+          id: string
+          pet_id: string
+        }
+        Insert: {
+          adopter_id: string
+          ai_analysis?: string | null
+          compatibility_score: number
+          created_at?: string | null
+          factors?: Json | null
+          id?: string
+          pet_id: string
+        }
+        Update: {
+          adopter_id?: string
+          ai_analysis?: string | null
+          compatibility_score?: number
+          created_at?: string | null
+          factors?: Json | null
+          id?: string
+          pet_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "matches_adopter_id_fkey"
+            columns: ["adopter_id"]
+            isOneToOne: false
+            referencedRelation: "adopters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_pet_id_fkey"
+            columns: ["pet_id"]
+            isOneToOne: false
+            referencedRelation: "pets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notifications: {
+        Row: {
+          created_at: string | null
+          id: string
+          is_read: boolean | null
+          message: string
+          related_id: string | null
+          title: string
+          type: Database["public"]["Enums"]["notification_type"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          is_read?: boolean | null
+          message: string
+          related_id?: string | null
+          title: string
+          type: Database["public"]["Enums"]["notification_type"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          is_read?: boolean | null
+          message?: string
+          related_id?: string | null
+          title?: string
+          type?: Database["public"]["Enums"]["notification_type"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      pets: {
+        Row: {
+          adaptable_to_apartment: boolean | null
+          age_months: number | null
+          age_years: number
+          breed: string | null
+          created_at: string | null
+          description: string | null
+          energy: Database["public"]["Enums"]["pet_energy"]
+          good_with_kids: boolean | null
+          good_with_other_pets: boolean | null
+          id: string
+          institution_id: string
+          is_available: boolean | null
+          name: string
+          neutered: boolean | null
+          personality: string[] | null
+          photos: string[] | null
+          requires_experience: boolean | null
+          size: Database["public"]["Enums"]["pet_size"]
+          special_needs: Database["public"]["Enums"]["special_needs"] | null
+          special_needs_description: string | null
+          species: string
+          temperament: Database["public"]["Enums"]["pet_temperament"]
+          updated_at: string | null
+          vaccinated: boolean | null
+        }
+        Insert: {
+          adaptable_to_apartment?: boolean | null
+          age_months?: number | null
+          age_years: number
+          breed?: string | null
+          created_at?: string | null
+          description?: string | null
+          energy: Database["public"]["Enums"]["pet_energy"]
+          good_with_kids?: boolean | null
+          good_with_other_pets?: boolean | null
+          id?: string
+          institution_id: string
+          is_available?: boolean | null
+          name: string
+          neutered?: boolean | null
+          personality?: string[] | null
+          photos?: string[] | null
+          requires_experience?: boolean | null
+          size: Database["public"]["Enums"]["pet_size"]
+          special_needs?: Database["public"]["Enums"]["special_needs"] | null
+          special_needs_description?: string | null
+          species: string
+          temperament: Database["public"]["Enums"]["pet_temperament"]
+          updated_at?: string | null
+          vaccinated?: boolean | null
+        }
+        Update: {
+          adaptable_to_apartment?: boolean | null
+          age_months?: number | null
+          age_years?: number
+          breed?: string | null
+          created_at?: string | null
+          description?: string | null
+          energy?: Database["public"]["Enums"]["pet_energy"]
+          good_with_kids?: boolean | null
+          good_with_other_pets?: boolean | null
+          id?: string
+          institution_id?: string
+          is_available?: boolean | null
+          name?: string
+          neutered?: boolean | null
+          personality?: string[] | null
+          photos?: string[] | null
+          requires_experience?: boolean | null
+          size?: Database["public"]["Enums"]["pet_size"]
+          special_needs?: Database["public"]["Enums"]["special_needs"] | null
+          special_needs_description?: string | null
+          species?: string
+          temperament?: Database["public"]["Enums"]["pet_temperament"]
+          updated_at?: string | null
+          vaccinated?: boolean | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pets_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          created_at: string | null
+          email: string
+          full_name: string
+          id: string
+          phone: string | null
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string | null
+          email: string
+          full_name: string
+          id?: string
+          phone?: string | null
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string | null
+          email?: string
+          full_name?: string
+          id?: string
+          phone?: string | null
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string | null
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "adopter" | "institution"
+      application_status:
+        | "pending"
+        | "approved"
+        | "rejected"
+        | "more-info-requested"
+      experience_level: "nenhuma" | "basica" | "intermediaria" | "avancada"
+      home_type: "casa" | "apartamento" | "chacara" | "sitio"
+      lifestyle: "sedentario" | "moderado" | "ativo" | "muito-ativo"
+      notification_type:
+        | "new_application"
+        | "application_status"
+        | "additional_info_request"
+        | "additional_info_response"
+        | "account_suspended"
+        | "new_match"
+      pet_energy: "baixa" | "media" | "alta"
+      pet_size: "pequeno" | "medio" | "grande"
+      pet_temperament:
+        | "calmo"
+        | "brincalhao"
+        | "protetor"
+        | "independente"
+        | "sociavel"
+      special_needs:
+        | "nenhuma"
+        | "medicacao"
+        | "dieta"
+        | "mobilidade"
+        | "comportamental"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +573,41 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "adopter", "institution"],
+      application_status: [
+        "pending",
+        "approved",
+        "rejected",
+        "more-info-requested",
+      ],
+      experience_level: ["nenhuma", "basica", "intermediaria", "avancada"],
+      home_type: ["casa", "apartamento", "chacara", "sitio"],
+      lifestyle: ["sedentario", "moderado", "ativo", "muito-ativo"],
+      notification_type: [
+        "new_application",
+        "application_status",
+        "additional_info_request",
+        "additional_info_response",
+        "account_suspended",
+        "new_match",
+      ],
+      pet_energy: ["baixa", "media", "alta"],
+      pet_size: ["pequeno", "medio", "grande"],
+      pet_temperament: [
+        "calmo",
+        "brincalhao",
+        "protetor",
+        "independente",
+        "sociavel",
+      ],
+      special_needs: [
+        "nenhuma",
+        "medicacao",
+        "dieta",
+        "mobilidade",
+        "comportamental",
+      ],
+    },
   },
 } as const
