@@ -200,3 +200,73 @@ export const mockApplications: Application[] = [
     updatedAt: '2024-03-21T09:15:00Z',
   },
 ];
+
+// Mock users for admin dashboard
+export const mockUsers = [
+  {
+    id: 'user-1',
+    name: 'Maria Silva',
+    email: 'maria.silva@example.com',
+    phone: '(11) 99876-5432',
+    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Maria',
+    createdAt: '2024-01-15T10:00:00Z',
+    applicationsInProgress: 2,
+    adoptedPets: 1,
+  },
+  {
+    id: 'user-2',
+    name: 'João Santos',
+    email: 'joao.santos@example.com',
+    phone: '(21) 98765-4321',
+    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Joao',
+    createdAt: '2024-02-10T14:30:00Z',
+    applicationsInProgress: 1,
+    adoptedPets: 0,
+  },
+  {
+    id: 'user-3',
+    name: 'Ana Costa',
+    email: 'ana.costa@example.com',
+    phone: '(11) 91234-5678',
+    avatar: '',
+    createdAt: '2024-01-20T09:15:00Z',
+    applicationsInProgress: 0,
+    adoptedPets: 3,
+  },
+  {
+    id: 'user-4',
+    name: 'Pedro Oliveira',
+    email: 'pedro.oliveira@example.com',
+    phone: '(21) 99876-1234',
+    avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Pedro',
+    createdAt: '2024-03-05T11:20:00Z',
+    applicationsInProgress: 1,
+    adoptedPets: 0,
+  },
+  {
+    id: 'user-5',
+    name: 'Carla Mendes',
+    email: 'carla.mendes@example.com',
+    phone: '(11) 98877-6655',
+    avatar: '',
+    createdAt: '2024-02-28T16:45:00Z',
+    applicationsInProgress: 3,
+    adoptedPets: 2,
+  },
+];
+
+// Mock institution stats for admin dashboard
+export const mockInstitutionStats = [
+  {
+    institutionId: 'inst-1',
+    totalPets: 12,
+    petsInValidation: 3,
+    completedAdoptions: 45,
+  },
+  {
+    institutionId: 'inst-2',
+    totalPets: 8,
+    petsInValidation: 1,
+    completedAdoptions: 28,
+  },
+];
