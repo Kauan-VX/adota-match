@@ -20,16 +20,21 @@ export function calculateCompatibility(
     budget: 0,
   };
 
-  // Space compatibility (0-100)
+  // Space compatibility (0-100) - considera quintal e tipo de moradia
   const spaceRequirements = {
     pequeno: 30,
     medio: 60,
     grande: 100,
   };
-  const requiredSpace = spaceRequirements[pet.size];
-  factors.space = Math.min(100, (adopter.spaceM2 / requiredSpace) * 100);
+  let requiredSpace = spaceRequirements[pet.size];
+  if (adopter.hasYard) requiredSpace *= 0.7; // Quintal reduz necessidade de espaço interno
+  if (!pet.adaptableToApartment && adopter.homeType === 'apartamento') {
+    factors.space = Math.min(50, (adopter.spaceM2 / requiredSpace) * 100); // Penaliza se não se adapta
+  } else {
+    factors.space = Math.min(100, (adopter.spaceM2 / requiredSpace) * 100);
+  }
 
-  // Energy compatibility (0-100)
+  // Energy compatibility (0-100) - considera lifestyle do adotante
   const energyMatch = {
     baixa: { baixa: 100, media: 70, alta: 40 },
     media: { baixa: 60, media: 100, alta: 60 },
@@ -38,12 +43,27 @@ export function calculateCompatibility(
   const preferredEnergies = adopter.preferences.energy;
   const energyScores = preferredEnergies.map((e) => energyMatch[pet.energy][e]);
   factors.energy = Math.max(...energyScores);
+  
+  // Bonus por lifestyle compatível
+  const lifestyleBonus = {
+    sedentario: { baixa: 10, media: 0, alta: -10 },
+    moderado: { baixa: 5, media: 10, alta: 5 },
+    ativo: { baixa: 0, media: 5, alta: 10 },
+    'muito-ativo': { baixa: -10, media: 0, alta: 15 },
+  };
+  factors.energy = Math.max(0, Math.min(100, factors.energy + lifestyleBonus[adopter.lifestyle][pet.energy]));
 
-  // Personality compatibility (0-100)
+  // Personality & Temperament compatibility (0-100)
   const commonPersonalities = pet.personality.filter((p) =>
     adopter.preferences.personality.includes(p)
   );
-  factors.personality = (commonPersonalities.length / pet.personality.length) * 100;
+  let personalityScore = (commonPersonalities.length / Math.max(pet.personality.length, 1)) * 100;
+  
+  // Considera temperamento
+  if (adopter.preferences.temperament.includes(pet.temperament)) {
+    personalityScore = Math.min(100, personalityScore + 15);
+  }
+  factors.personality = personalityScore;
 
   // Time availability compatibility (0-100)
   const timeRequirements = {
@@ -55,23 +75,33 @@ export function calculateCompatibility(
   const availableTime = 24 - adopter.hoursAwayPerDay;
   factors.time = Math.min(100, (availableTime / requiredTime) * 100);
 
-  // Budget compatibility (0-100)
+  // Budget compatibility (0-100) - considera necessidades especiais
   const budgetRequirements = {
     pequeno: 200,
     medio: 400,
     grande: 600,
   };
-  const requiredBudget = budgetRequirements[pet.size];
+  let requiredBudget = budgetRequirements[pet.size];
+  if (pet.specialNeeds !== 'nenhuma') requiredBudget *= 1.5; // Necessidades especiais aumentam custo
   factors.budget = Math.min(100, (adopter.budget / requiredBudget) * 100);
 
+  // Penalidades por incompatibilidades críticas
+  let penalties = 0;
+  if (pet.goodWithKids === false && adopter.hasKids) penalties += 20;
+  if (pet.goodWithOtherPets === false && adopter.hasOtherPets) penalties += 15;
+  if (pet.requiresExperience && adopter.experienceLevel === 'nenhuma') penalties += 15;
+
   // Weighted average (space: 25%, energy: 20%, personality: 25%, time: 20%, budget: 10%)
-  const score = Math.round(
+  let score = Math.round(
     factors.space * 0.25 +
       factors.energy * 0.2 +
       factors.personality * 0.25 +
       factors.time * 0.2 +
       factors.budget * 0.1
   );
+
+  // Aplica penalidades
+  score = Math.max(0, score - penalties);
 
   return { score, factors };
 }

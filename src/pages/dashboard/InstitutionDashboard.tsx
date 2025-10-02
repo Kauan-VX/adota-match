@@ -13,18 +13,29 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Building2, PawPrint, Users, TrendingUp, Plus, CheckCircle, XCircle, Info } from 'lucide-react';
+import { MaskedInput } from '@/components/ui/masked-input';
+import { ImageUpload } from '@/components/ui/image-upload';
+import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel';
+import { Building2, PawPrint, Users, TrendingUp, Plus, CheckCircle, XCircle, Info, Edit, Heart, MapPin, Calendar, Syringe, Home } from 'lucide-react';
 import { mockPets, mockApplications, mockInstitutions } from '@/lib/mock/seed';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 export default function InstitutionDashboard() {
-  const institution = mockInstitutions[0];
+  const [institution, setInstitution] = useState(mockInstitutions[0]);
   const institutionPets = mockPets.filter(p => p.institutionId === institution.id);
   const applications = mockApplications;
+  
   const [addPetDialogOpen, setAddPetDialogOpen] = useState(false);
+  const [editPetDialogOpen, setEditPetDialogOpen] = useState(false);
+  const [editProfileDialogOpen, setEditProfileDialogOpen] = useState(false);
+  const [candidatesDialogOpen, setCandidatesDialogOpen] = useState(false);
+  const [selectedPet, setSelectedPet] = useState<any>(null);
   const [selectedApp, setSelectedApp] = useState<string | null>(null);
   const [actionType, setActionType] = useState<'approve' | 'reject' | 'info' | null>(null);
+  
+  const [newPetImages, setNewPetImages] = useState<string[]>([]);
+  const [institutionAvatar, setInstitutionAvatar] = useState<string[]>([]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -33,9 +44,12 @@ export default function InstitutionDashboard() {
         <div className="container-custom py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <div className="h-10 w-10 rounded-lg bg-primary flex items-center justify-center">
-                <Building2 className="h-6 w-6 text-primary-foreground" />
-              </div>
+              <Avatar className="h-12 w-12">
+                <AvatarImage src={institution.avatar} />
+                <AvatarFallback className="bg-primary text-primary-foreground">
+                  <Building2 className="h-6 w-6" />
+                </AvatarFallback>
+              </Avatar>
               <div>
                 <h1 className="text-2xl font-bold">Painel da Instituição</h1>
                 <p className="text-sm text-muted-foreground">{institution.name}</p>
@@ -101,7 +115,7 @@ export default function InstitutionDashboard() {
                       className="flex items-start gap-4 p-4 border rounded-lg hover:bg-muted/50 transition-colors"
                     >
                       <Avatar className="h-16 w-16">
-                        <AvatarImage src="" />
+                        <AvatarImage src={app.adopter.avatar} />
                         <AvatarFallback className="bg-primary text-primary-foreground text-lg">
                           {app.adopter.name[0]}
                         </AvatarFallback>
@@ -125,6 +139,8 @@ export default function InstitutionDashboard() {
                           <Badge variant="outline">{app.adopter.spaceM2}m²</Badge>
                           <Badge variant="outline">{app.adopter.hoursAwayPerDay}h/dia fora</Badge>
                           <Badge variant="outline">R$ {app.adopter.budget}/mês</Badge>
+                          {app.adopter.hasKids && <Badge variant="outline">Tem crianças</Badge>}
+                          {app.adopter.hasOtherPets && <Badge variant="outline">Tem outros pets</Badge>}
                         </div>
 
                         <div className="flex gap-2 pt-2">
@@ -188,14 +204,23 @@ export default function InstitutionDashboard() {
                         Adicionar Pet
                       </Button>
                     </DialogTrigger>
-                    <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                    <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
                       <DialogHeader>
                         <DialogTitle>Adicionar Novo Pet</DialogTitle>
                         <DialogDescription>
                           Preencha as informações do pet para disponibilizá-lo para adoção
                         </DialogDescription>
                       </DialogHeader>
-                      <div className="space-y-4 py-4">
+                      <div className="space-y-6 py-4">
+                        <div>
+                          <Label className="mb-3 block">Fotos do Pet *</Label>
+                          <ImageUpload 
+                            images={newPetImages} 
+                            onChange={setNewPetImages}
+                            maxImages={5}
+                          />
+                        </div>
+
                         <div className="grid grid-cols-2 gap-4">
                           <div>
                             <Label htmlFor="pet-name">Nome *</Label>
@@ -204,6 +229,14 @@ export default function InstitutionDashboard() {
                           <div>
                             <Label htmlFor="pet-age">Idade (anos) *</Label>
                             <Input id="pet-age" type="number" min="0" placeholder="Ex: 2" />
+                          </div>
+                          <div>
+                            <Label htmlFor="pet-breed">Raça</Label>
+                            <Input id="pet-breed" placeholder="Ex: Labrador (opcional)" />
+                          </div>
+                          <div>
+                            <Label htmlFor="pet-city">Cidade *</Label>
+                            <Input id="pet-city" placeholder="Ex: São Paulo" />
                           </div>
                           <div>
                             <Label htmlFor="pet-size">Porte *</Label>
@@ -232,12 +265,34 @@ export default function InstitutionDashboard() {
                             </Select>
                           </div>
                           <div>
-                            <Label htmlFor="pet-breed">Raça</Label>
-                            <Input id="pet-breed" placeholder="Ex: Labrador (opcional)" />
+                            <Label htmlFor="pet-temperament">Temperamento *</Label>
+                            <Select>
+                              <SelectTrigger id="pet-temperament">
+                                <SelectValue placeholder="Selecione" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="docil">Dócil</SelectItem>
+                                <SelectItem value="timido">Tímido</SelectItem>
+                                <SelectItem value="alerta">Alerta</SelectItem>
+                                <SelectItem value="dominante">Dominante</SelectItem>
+                                <SelectItem value="submisso">Submisso</SelectItem>
+                              </SelectContent>
+                            </Select>
                           </div>
                           <div>
-                            <Label htmlFor="pet-city">Cidade *</Label>
-                            <Input id="pet-city" placeholder="Ex: São Paulo" />
+                            <Label htmlFor="pet-special-needs">Necessidades Especiais</Label>
+                            <Select>
+                              <SelectTrigger id="pet-special-needs">
+                                <SelectValue placeholder="Selecione" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="nenhuma">Nenhuma</SelectItem>
+                                <SelectItem value="medicacao">Medicação</SelectItem>
+                                <SelectItem value="dieta-especial">Dieta Especial</SelectItem>
+                                <SelectItem value="mobilidade-reduzida">Mobilidade Reduzida</SelectItem>
+                                <SelectItem value="cuidados-especiais">Cuidados Especiais</SelectItem>
+                              </SelectContent>
+                            </Select>
                           </div>
                         </div>
 
@@ -255,6 +310,33 @@ export default function InstitutionDashboard() {
                           </div>
                         </div>
 
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="flex items-center space-x-2">
+                            <Checkbox id="castrated" defaultChecked />
+                            <Label htmlFor="castrated">Castrado</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <Checkbox id="vaccinated" defaultChecked />
+                            <Label htmlFor="vaccinated">Vacinado</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <Checkbox id="goodWithKids" defaultChecked />
+                            <Label htmlFor="goodWithKids">Bom com crianças</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <Checkbox id="goodWithOtherPets" defaultChecked />
+                            <Label htmlFor="goodWithOtherPets">Bom com outros pets</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <Checkbox id="adaptableToApartment" defaultChecked />
+                            <Label htmlFor="adaptableToApartment">Se adapta a apartamento</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <Checkbox id="requiresExperience" />
+                            <Label htmlFor="requiresExperience">Requer experiência</Label>
+                          </div>
+                        </div>
+
                         <div>
                           <Label htmlFor="pet-description">Descrição *</Label>
                           <Textarea 
@@ -264,19 +346,12 @@ export default function InstitutionDashboard() {
                           />
                         </div>
 
-                        <div>
-                          <Label htmlFor="pet-photos">URLs das Fotos (separadas por vírgula)</Label>
-                          <Input 
-                            id="pet-photos" 
-                            placeholder="https://exemplo.com/foto1.jpg, https://exemplo.com/foto2.jpg"
-                          />
-                        </div>
-
                         <Button 
                           className="w-full"
                           onClick={() => {
                             toast.success('Pet adicionado com sucesso!');
                             setAddPetDialogOpen(false);
+                            setNewPetImages([]);
                           }}
                         >
                           Adicionar Pet
@@ -287,26 +362,86 @@ export default function InstitutionDashboard() {
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
                   {institutionPets.map((pet) => (
-                    <Card key={pet.id} className="hover-lift">
-                      <div className="relative h-48">
-                        <img
-                          src={pet.photos[0]}
-                          alt={pet.name}
-                          className="w-full h-full object-cover rounded-t-lg"
-                        />
-                      </div>
-                      <CardContent className="pt-4">
-                        <h3 className="font-semibold text-lg mb-1">{pet.name}</h3>
-                        <p className="text-sm text-muted-foreground mb-3">
-                          {pet.age} {pet.age === 1 ? 'ano' : 'anos'} • {pet.breed || 'SRD'}
-                        </p>
-                        <div className="flex gap-2">
-                          <Button size="sm" variant="outline" className="flex-1">
+                    <Card key={pet.id} className="hover-lift overflow-hidden">
+                      <Carousel className="w-full">
+                        <CarouselContent>
+                          {pet.photos.map((photo, index) => (
+                            <CarouselItem key={index}>
+                              <div className="relative h-56">
+                                <img
+                                  src={photo}
+                                  alt={`${pet.name} - foto ${index + 1}`}
+                                  className="w-full h-full object-cover"
+                                />
+                              </div>
+                            </CarouselItem>
+                          ))}
+                        </CarouselContent>
+                        {pet.photos.length > 1 && (
+                          <>
+                            <CarouselPrevious className="left-2" />
+                            <CarouselNext className="right-2" />
+                          </>
+                        )}
+                      </Carousel>
+                      <CardContent className="pt-4 space-y-3">
+                        <div>
+                          <h3 className="font-semibold text-lg">{pet.name}</h3>
+                          <p className="text-sm text-muted-foreground">
+                            {pet.age} {pet.age === 1 ? 'ano' : 'anos'} • {pet.breed || 'SRD'}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          <Badge variant="outline" className="text-xs capitalize">{pet.size}</Badge>
+                          <Badge variant="outline" className="text-xs capitalize">{pet.energy} energia</Badge>
+                          <Badge variant="outline" className="text-xs capitalize">{pet.temperament}</Badge>
+                        </div>
+
+                        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                          <div className="flex items-center gap-1">
+                            <MapPin className="h-3 w-3" />
+                            {pet.city}
+                          </div>
+                          {pet.castrated && (
+                            <div className="flex items-center gap-1">
+                              <Syringe className="h-3 w-3" />
+                              Castrado
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-1">
+                          {pet.goodWithKids && <Heart className="h-4 w-4 text-pink-500" />}
+                          {pet.goodWithOtherPets && <PawPrint className="h-4 w-4 text-blue-500" />}
+                          {pet.adaptableToApartment && <Home className="h-4 w-4 text-green-500" />}
+                        </div>
+
+                        <div className="flex gap-2 pt-2">
+                          <Button 
+                            size="sm" 
+                            variant="outline" 
+                            className="flex-1 gap-1"
+                            onClick={() => {
+                              setSelectedPet(pet);
+                              setEditPetDialogOpen(true);
+                            }}
+                          >
+                            <Edit className="h-3 w-3" />
                             Editar
                           </Button>
-                          <Button size="sm" variant="outline" className="flex-1">
+                          <Button 
+                            size="sm" 
+                            variant="outline" 
+                            className="flex-1 gap-1"
+                            onClick={() => {
+                              setSelectedPet(pet);
+                              setCandidatesDialogOpen(true);
+                            }}
+                          >
+                            <Users className="h-3 w-3" />
                             Candidatos
                           </Button>
                         </div>
@@ -325,7 +460,20 @@ export default function InstitutionDashboard() {
                 <CardTitle>Informações da Instituição</CardTitle>
                 <CardDescription>Dados cadastrais e políticas</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="space-y-6">
+                <div className="flex items-center gap-4">
+                  <Avatar className="h-20 w-20">
+                    <AvatarImage src={institution.avatar} />
+                    <AvatarFallback className="text-2xl bg-primary text-primary-foreground">
+                      <Building2 className="h-10 w-10" />
+                    </AvatarFallback>
+                  </Avatar>
+                  <div>
+                    <h3 className="font-semibold text-lg">{institution.name}</h3>
+                    <p className="text-sm text-muted-foreground">{institution.city}</p>
+                  </div>
+                </div>
+
                 <div className="grid md:grid-cols-2 gap-4">
                   <div>
                     <label className="text-sm font-medium">Nome</label>
@@ -356,11 +504,216 @@ export default function InstitutionDashboard() {
                     <p className="text-muted-foreground">{institution.policies}</p>
                   </div>
                 </div>
-                <Button variant="outline">Editar Informações</Button>
+                
+                <Button 
+                  variant="outline" 
+                  className="gap-2"
+                  onClick={() => setEditProfileDialogOpen(true)}
+                >
+                  <Edit className="h-4 w-4" />
+                  Editar Informações
+                </Button>
               </CardContent>
             </Card>
           </TabsContent>
         </Tabs>
+
+        {/* Edit Profile Dialog */}
+        <Dialog open={editProfileDialogOpen} onOpenChange={setEditProfileDialogOpen}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Editar Perfil da Instituição</DialogTitle>
+              <DialogDescription>
+                Atualize as informações e políticas da sua instituição
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-6 py-4">
+              <div>
+                <Label className="mb-3 block">Foto de Perfil</Label>
+                <ImageUpload 
+                  images={institutionAvatar} 
+                  onChange={setInstitutionAvatar}
+                  maxImages={1}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="edit-name">Nome</Label>
+                  <Input id="edit-name" defaultValue={institution.name} />
+                </div>
+                <div>
+                  <Label htmlFor="edit-cnpj">CNPJ</Label>
+                  <MaskedInput 
+                    id="edit-cnpj" 
+                    mask="cnpj"
+                    defaultValue={institution.cnpj}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-email">Email</Label>
+                  <Input id="edit-email" type="email" defaultValue={institution.email} />
+                </div>
+                <div>
+                  <Label htmlFor="edit-phone">Telefone</Label>
+                  <MaskedInput 
+                    id="edit-phone" 
+                    mask="phone"
+                    defaultValue={institution.phone}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-city">Cidade</Label>
+                  <Input id="edit-city" defaultValue={institution.city} />
+                </div>
+                <div>
+                  <Label htmlFor="edit-address">Endereço</Label>
+                  <Input id="edit-address" defaultValue={institution.address} />
+                </div>
+              </div>
+
+              <div>
+                <Label htmlFor="edit-description">Descrição</Label>
+                <Textarea 
+                  id="edit-description" 
+                  defaultValue={institution.description}
+                  rows={3}
+                />
+              </div>
+
+              <div>
+                <Label htmlFor="edit-policies">Políticas de Adoção</Label>
+                <Textarea 
+                  id="edit-policies" 
+                  defaultValue={institution.policies}
+                  rows={3}
+                />
+              </div>
+
+              <Button 
+                className="w-full"
+                onClick={() => {
+                  toast.success('Perfil atualizado com sucesso!');
+                  setEditProfileDialogOpen(false);
+                }}
+              >
+                Salvar Alterações
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Edit Pet Dialog */}
+        <Dialog open={editPetDialogOpen} onOpenChange={setEditPetDialogOpen}>
+          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Editar Pet</DialogTitle>
+              <DialogDescription>
+                Atualize as informações do pet
+              </DialogDescription>
+            </DialogHeader>
+            {selectedPet && (
+              <div className="space-y-6 py-4">
+                <div>
+                  <Label className="mb-3 block">Fotos do Pet</Label>
+                  <ImageUpload 
+                    images={selectedPet.photos} 
+                    onChange={(images) => {}}
+                    maxImages={5}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>Nome</Label>
+                    <Input defaultValue={selectedPet.name} />
+                  </div>
+                  <div>
+                    <Label>Idade (anos)</Label>
+                    <Input type="number" defaultValue={selectedPet.age} />
+                  </div>
+                  <div>
+                    <Label>Raça</Label>
+                    <Input defaultValue={selectedPet.breed} />
+                  </div>
+                  <div>
+                    <Label>Cidade</Label>
+                    <Input defaultValue={selectedPet.city} />
+                  </div>
+                </div>
+
+                <div>
+                  <Label>Descrição</Label>
+                  <Textarea defaultValue={selectedPet.description} rows={4} />
+                </div>
+
+                <Button 
+                  className="w-full"
+                  onClick={() => {
+                    toast.success('Pet atualizado com sucesso!');
+                    setEditPetDialogOpen(false);
+                  }}
+                >
+                  Salvar Alterações
+                </Button>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+
+        {/* Candidates Dialog */}
+        <Dialog open={candidatesDialogOpen} onOpenChange={setCandidatesDialogOpen}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Candidatos para {selectedPet?.name}</DialogTitle>
+              <DialogDescription>
+                Lista de adotantes interessados neste pet
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              {applications
+                .filter(app => app.petId === selectedPet?.id)
+                .map((app) => (
+                  <div key={app.id} className="p-4 border rounded-lg space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <Avatar>
+                          <AvatarImage src={app.adopter.avatar} />
+                          <AvatarFallback>{app.adopter.name[0]}</AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <p className="font-semibold">{app.adopter.name}</p>
+                          <p className="text-xs text-muted-foreground">{app.adopter.location}</p>
+                        </div>
+                      </div>
+                      <CompatibilityBadge score={app.compatibility} />
+                    </div>
+                    <p className="text-sm">{app.message}</p>
+                    <div className="flex gap-2">
+                      <Button size="sm" className="gap-1">
+                        <CheckCircle className="h-3 w-3" />
+                        Aprovar
+                      </Button>
+                      <Button size="sm" variant="outline" className="gap-1">
+                        <Info className="h-3 w-3" />
+                        Mais Info
+                      </Button>
+                      <Button size="sm" variant="destructive" className="gap-1">
+                        <XCircle className="h-3 w-3" />
+                        Recusar
+                      </Button>
+                    </div>
+                  </div>
+                ))
+              }
+              {applications.filter(app => app.petId === selectedPet?.id).length === 0 && (
+                <p className="text-center text-muted-foreground py-8">
+                  Nenhum candidato ainda
+                </p>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
 
         {/* Action Dialogs */}
         <AlertDialog open={actionType === 'approve'} onOpenChange={() => setActionType(null)}>
@@ -388,17 +741,17 @@ export default function InstitutionDashboard() {
             <AlertDialogHeader>
               <AlertDialogTitle>Recusar Candidatura</AlertDialogTitle>
               <AlertDialogDescription>
-                Você está prestes a recusar esta candidatura. Esta ação notificará o adotante. Tem certeza?
+                Tem certeza que deseja recusar esta candidatura? O adotante será notificado.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancelar</AlertDialogCancel>
               <AlertDialogAction 
                 onClick={() => {
-                  toast.error('Candidatura recusada.');
+                  toast.error('Candidatura recusada');
                   setSelectedApp(null);
                 }}
-                className="bg-destructive hover:bg-destructive/90"
+                className="bg-destructive text-destructive-foreground"
               >
                 Recusar
               </AlertDialogAction>
@@ -406,7 +759,7 @@ export default function InstitutionDashboard() {
           </AlertDialogContent>
         </AlertDialog>
 
-        <Dialog open={actionType === 'info'} onOpenChange={(open) => !open && setActionType(null)}>
+        <Dialog open={actionType === 'info'} onOpenChange={() => setActionType(null)}>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Solicitar Mais Informações</DialogTitle>
@@ -418,15 +771,15 @@ export default function InstitutionDashboard() {
               <div>
                 <Label htmlFor="info-message">Mensagem</Label>
                 <Textarea 
-                  id="info-message"
-                  placeholder="Ex: Gostaríamos de saber mais sobre sua experiência com pets..."
+                  id="info-message" 
+                  placeholder="Digite sua solicitação..."
                   rows={4}
                 />
               </div>
               <Button 
                 className="w-full"
                 onClick={() => {
-                  toast.success('Solicitação enviada com sucesso!');
+                  toast.success('Solicitação enviada! O adotante será notificado.');
                   setActionType(null);
                   setSelectedApp(null);
                 }}

@@ -4,7 +4,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Separator } from '@/components/ui/separator';
-import { Progress } from '@/components/ui/progress';
 import { CompatibilityBadge } from '@/components/ui/compatibility-badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -12,16 +11,21 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Slider } from '@/components/ui/slider';
-import { Heart, MapPin, Calendar, Clock, TrendingUp, PawPrint, Filter } from 'lucide-react';
+import { MaskedInput } from '@/components/ui/masked-input';
+import { ImageUpload } from '@/components/ui/image-upload';
+import { NotificationsDropdown } from '@/components/layout/NotificationsDropdown';
+import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel';
+import { Heart, MapPin, Clock, TrendingUp, PawPrint, Filter, Home, Syringe, Edit } from 'lucide-react';
 import { mockPets, mockApplications, mockAdopterProfile } from '@/lib/mock/seed';
 import { calculateCompatibility } from '@/lib/utils/compatibility';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 export default function AdopterDashboard() {
+  const [adopter, setAdopter] = useState(mockAdopterProfile);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [adopterAvatar, setAdopterAvatar] = useState<string[]>([]);
   const [filters, setFilters] = useState({
     city: '',
     breed: '',
@@ -30,6 +34,24 @@ export default function AdopterDashboard() {
     size: [] as string[],
     energy: [] as string[],
   });
+
+  // Mock notifications - em um app real viria do backend
+  const [notifications, setNotifications] = useState([
+    {
+      id: '1',
+      title: 'Solicitação de Mais Informações',
+      message: 'Instituto Patinhas Felizes solicitou mais informações sobre sua candidatura para Luna',
+      timestamp: 'Há 2 horas',
+      read: false,
+    },
+    {
+      id: '2',
+      title: 'Candidatura Aprovada',
+      message: 'Sua candidatura para Max foi aprovada! Entre em contato com a instituição.',
+      timestamp: 'Há 1 dia',
+      read: true,
+    },
+  ]);
 
   const matches = mockPets
     .filter((pet) => {
@@ -42,13 +64,19 @@ export default function AdopterDashboard() {
     })
     .map((pet) => ({
       pet,
-      ...calculateCompatibility(pet, mockAdopterProfile),
+      ...calculateCompatibility(pet, adopter),
     }))
     .sort((a, b) => b.score - a.score);
 
   const toggleFavorite = (petId: string) => {
     setFavorites((prev) =>
       prev.includes(petId) ? prev.filter((id) => id !== petId) : [...prev, petId]
+    );
+  };
+
+  const handleMarkAsRead = (id: string) => {
+    setNotifications(prev =>
+      prev.map(n => n.id === id ? { ...n, read: true } : n)
     );
   };
 
@@ -59,17 +87,26 @@ export default function AdopterDashboard() {
         <div className="container-custom py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <div className="h-10 w-10 rounded-lg bg-primary flex items-center justify-center">
-                <Heart className="h-6 w-6 text-primary-foreground" />
-              </div>
+              <Avatar className="h-12 w-12">
+                <AvatarImage src={adopter.avatar} />
+                <AvatarFallback className="bg-primary text-primary-foreground">
+                  <Heart className="h-6 w-6" />
+                </AvatarFallback>
+              </Avatar>
               <div>
                 <h1 className="text-2xl font-bold">Adota Match</h1>
-                <p className="text-sm text-muted-foreground">Bem-vindo, {mockAdopterProfile.name}</p>
+                <p className="text-sm text-muted-foreground">Bem-vindo, {adopter.name}</p>
               </div>
             </div>
-            <Button variant="outline" asChild>
-              <Link to="/">Voltar</Link>
-            </Button>
+            <div className="flex items-center gap-2">
+              <NotificationsDropdown 
+                notifications={notifications} 
+                onMarkAsRead={handleMarkAsRead}
+              />
+              <Button variant="outline" asChild>
+                <Link to="/">Voltar</Link>
+              </Button>
+            </div>
           </div>
         </div>
       </header>
@@ -86,14 +123,14 @@ export default function AdopterDashboard() {
               <CardContent className="space-y-6">
                 <div className="flex items-center gap-4">
                   <Avatar className="h-16 w-16">
-                    <AvatarImage src="" />
+                    <AvatarImage src={adopter.avatar} />
                     <AvatarFallback className="text-lg bg-primary text-primary-foreground">
-                      {mockAdopterProfile.name[0]}
+                      {adopter.name[0]}
                     </AvatarFallback>
                   </Avatar>
                   <div>
-                    <div className="font-semibold">{mockAdopterProfile.name}</div>
-                    <div className="text-sm text-muted-foreground">{mockAdopterProfile.email}</div>
+                    <div className="font-semibold">{adopter.name}</div>
+                    <div className="text-sm text-muted-foreground">{adopter.email}</div>
                   </div>
                 </div>
 
@@ -102,15 +139,19 @@ export default function AdopterDashboard() {
                 <div className="space-y-4">
                   <div className="flex items-center gap-3 text-sm">
                     <MapPin className="h-4 w-4 text-muted-foreground" />
-                    <span>{mockAdopterProfile.location}</span>
+                    <span>{adopter.location}</span>
                   </div>
                   <div className="flex items-center gap-3 text-sm">
                     <Clock className="h-4 w-4 text-muted-foreground" />
-                    <span>{mockAdopterProfile.hoursAwayPerDay}h fora de casa/dia</span>
+                    <span>{adopter.hoursAwayPerDay}h fora de casa/dia</span>
                   </div>
                   <div className="flex items-center gap-3 text-sm">
                     <TrendingUp className="h-4 w-4 text-muted-foreground" />
-                    <span>{mockAdopterProfile.spaceM2}m² disponíveis</span>
+                    <span>{adopter.spaceM2}m² • {adopter.homeType}</span>
+                  </div>
+                  <div className="flex items-center gap-3 text-sm">
+                    <Home className="h-4 w-4 text-muted-foreground" />
+                    <span>{adopter.hasYard ? 'Com quintal' : 'Sem quintal'}</span>
                   </div>
                 </div>
 
@@ -122,7 +163,7 @@ export default function AdopterDashboard() {
                     <div>
                       <div className="text-xs text-muted-foreground mb-1">Porte</div>
                       <div className="flex gap-2 flex-wrap">
-                        {mockAdopterProfile.preferences.size.map((size) => (
+                        {adopter.preferences.size.map((size) => (
                           <Badge key={size} variant="secondary" className="capitalize">
                             {size}
                           </Badge>
@@ -132,19 +173,24 @@ export default function AdopterDashboard() {
                     <div>
                       <div className="text-xs text-muted-foreground mb-1">Energia</div>
                       <div className="flex gap-2 flex-wrap">
-                        {mockAdopterProfile.preferences.energy.map((energy) => (
+                        {adopter.preferences.energy.map((energy) => (
                           <Badge key={energy} variant="secondary" className="capitalize">
                             {energy}
                           </Badge>
                         ))}
                       </div>
                     </div>
+                    <div>
+                      <div className="text-xs text-muted-foreground mb-1">Experiência</div>
+                      <Badge variant="outline" className="capitalize">{adopter.experienceLevel}</Badge>
+                    </div>
                   </div>
                 </div>
 
                 <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
                   <DialogTrigger asChild>
-                    <Button className="w-full" variant="outline">
+                    <Button className="w-full gap-2" variant="outline">
+                      <Edit className="h-4 w-4" />
                       Editar Perfil
                     </Button>
                   </DialogTrigger>
@@ -156,22 +202,35 @@ export default function AdopterDashboard() {
                       </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-6 py-4">
+                      <div>
+                        <Label className="mb-3 block">Foto de Perfil</Label>
+                        <ImageUpload 
+                          images={adopterAvatar} 
+                          onChange={setAdopterAvatar}
+                          maxImages={1}
+                        />
+                      </div>
+
                       <div className="grid grid-cols-2 gap-4">
                         <div>
                           <Label htmlFor="name">Nome</Label>
-                          <Input id="name" defaultValue={mockAdopterProfile.name} />
+                          <Input id="name" defaultValue={adopter.name} />
                         </div>
                         <div>
                           <Label htmlFor="email">Email</Label>
-                          <Input id="email" type="email" defaultValue={mockAdopterProfile.email} />
+                          <Input id="email" type="email" defaultValue={adopter.email} />
                         </div>
                         <div>
                           <Label htmlFor="phone">Telefone</Label>
-                          <Input id="phone" defaultValue={mockAdopterProfile.phone} />
+                          <MaskedInput 
+                            id="phone" 
+                            mask="phone"
+                            defaultValue={adopter.phone}
+                          />
                         </div>
                         <div>
                           <Label htmlFor="location">Localização</Label>
-                          <Input id="location" defaultValue={mockAdopterProfile.location} />
+                          <Input id="location" defaultValue={adopter.location} />
                         </div>
                       </div>
 
@@ -182,7 +241,7 @@ export default function AdopterDashboard() {
                         <div className="grid grid-cols-2 gap-4">
                           <div>
                             <Label htmlFor="homeType">Tipo de Moradia</Label>
-                            <Select defaultValue={mockAdopterProfile.homeType}>
+                            <Select defaultValue={adopter.homeType}>
                               <SelectTrigger id="homeType">
                                 <SelectValue />
                               </SelectTrigger>
@@ -195,35 +254,88 @@ export default function AdopterDashboard() {
                           </div>
                           <div>
                             <Label htmlFor="spaceM2">Espaço (m²)</Label>
-                            <Input id="spaceM2" type="number" defaultValue={mockAdopterProfile.spaceM2} />
+                            <Input id="spaceM2" type="number" defaultValue={adopter.spaceM2} />
                           </div>
+                        </div>
+                        
+                        <div className="flex items-center space-x-2">
+                          <Checkbox id="hasYard" defaultChecked={adopter.hasYard} />
+                          <Label htmlFor="hasYard">Tem quintal</Label>
                         </div>
                       </div>
 
                       <div>
                         <Label htmlFor="hoursAwayPerDay">Horas fora de casa por dia</Label>
-                        <Input id="hoursAwayPerDay" type="number" min="0" max="24" defaultValue={mockAdopterProfile.hoursAwayPerDay} />
+                        <Input id="hoursAwayPerDay" type="number" min="0" max="24" defaultValue={adopter.hoursAwayPerDay} />
                       </div>
 
                       <div>
                         <Label htmlFor="budget">Orçamento mensal (R$)</Label>
-                        <Input id="budget" type="number" defaultValue={mockAdopterProfile.budget} />
+                        <Input id="budget" type="number" defaultValue={adopter.budget} />
                       </div>
 
-                      <div className="flex gap-6">
+                      <div>
+                        <Label htmlFor="experienceLevel">Nível de Experiência</Label>
+                        <Select defaultValue={adopter.experienceLevel}>
+                          <SelectTrigger id="experienceLevel">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="nenhuma">Nenhuma</SelectItem>
+                            <SelectItem value="basica">Básica</SelectItem>
+                            <SelectItem value="intermediaria">Intermediária</SelectItem>
+                            <SelectItem value="avancada">Avançada</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div>
+                        <Label htmlFor="lifestyle">Estilo de Vida</Label>
+                        <Select defaultValue={adopter.lifestyle}>
+                          <SelectTrigger id="lifestyle">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="sedentario">Sedentário</SelectItem>
+                            <SelectItem value="moderado">Moderado</SelectItem>
+                            <SelectItem value="ativo">Ativo</SelectItem>
+                            <SelectItem value="muito-ativo">Muito Ativo</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4">
                         <div className="flex items-center space-x-2">
-                          <Checkbox id="hasKids" defaultChecked={mockAdopterProfile.hasKids} />
+                          <Checkbox id="hasKids" defaultChecked={adopter.hasKids} />
                           <Label htmlFor="hasKids">Tem crianças</Label>
                         </div>
                         <div className="flex items-center space-x-2">
-                          <Checkbox id="hasElderly" defaultChecked={mockAdopterProfile.hasElderly} />
+                          <Checkbox id="hasElderly" defaultChecked={adopter.hasElderly} />
                           <Label htmlFor="hasElderly">Tem idosos</Label>
                         </div>
                         <div className="flex items-center space-x-2">
-                          <Checkbox id="allergies" defaultChecked={mockAdopterProfile.allergies} />
+                          <Checkbox id="hasOtherPets" defaultChecked={adopter.hasOtherPets} />
+                          <Label htmlFor="hasOtherPets">Tem outros pets</Label>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <Checkbox id="allergies" defaultChecked={adopter.allergies} />
                           <Label htmlFor="allergies">Alergias</Label>
                         </div>
                       </div>
+
+                      {adopter.hasKids && (
+                        <div>
+                          <Label htmlFor="kidsAges">Idades das Crianças</Label>
+                          <Input id="kidsAges" defaultValue={adopter.kidsAges} placeholder="Ex: 5, 8, 12" />
+                        </div>
+                      )}
+
+                      {adopter.hasOtherPets && (
+                        <div>
+                          <Label htmlFor="otherPetsDescription">Descrição dos Outros Pets</Label>
+                          <Input id="otherPetsDescription" defaultValue={adopter.otherPetsDescription} placeholder="Ex: 1 cachorro pequeno, 2 gatos" />
+                        </div>
+                      )}
 
                       <Button 
                         className="w-full" 
@@ -279,11 +391,13 @@ export default function AdopterDashboard() {
                                 ? 'default'
                                 : app.status === 'recusado'
                                 ? 'destructive'
+                                : app.status === 'mais-info'
+                                ? 'secondary'
                                 : 'secondary'
                             }
                             className="capitalize"
                           >
-                            {app.status}
+                            {app.status === 'mais-info' ? 'Mais Info Solicitada' : app.status}
                           </Badge>
                         </div>
                       </div>
@@ -416,92 +530,112 @@ export default function AdopterDashboard() {
                             ))}
                           </div>
                         </div>
-
-                        <Button
-                          variant="outline"
-                          className="w-full"
-                          onClick={() => setFilters({
-                            city: '',
-                            breed: '',
-                            minAge: 0,
-                            maxAge: 20,
-                            size: [],
-                            energy: [],
-                          })}
-                        >
-                          Limpar Filtros
-                        </Button>
                       </div>
                     </DialogContent>
                   </Dialog>
                 </div>
               </CardHeader>
               <CardContent>
-                {matches.length === 0 ? (
-                  <EmptyState
-                    icon={PawPrint}
-                    title="Nenhum pet encontrado"
-                    description="Tente ajustar os filtros para ver mais resultados"
-                  />
-                ) : (
-                  <div className="grid sm:grid-cols-2 gap-4">
-                  {matches.slice(0, 6).map(({ pet, score, factors }) => (
+                <div className="space-y-4">
+                  {matches.map(({ pet, score }) => (
                     <Card key={pet.id} className="hover-lift overflow-hidden">
-                      <div className="relative h-48">
-                        <img
-                          src={pet.photos[0]}
-                          alt={pet.name}
-                          className="w-full h-full object-cover"
-                        />
-                        <button
-                          onClick={() => toggleFavorite(pet.id)}
-                          className="absolute top-3 right-3 p-2 rounded-full bg-white/90 hover:bg-white transition-colors"
-                          aria-label="Adicionar aos favoritos"
-                        >
-                          <Heart
-                            className={`h-5 w-5 ${
-                              favorites.includes(pet.id)
-                                ? 'fill-destructive text-destructive'
-                                : 'text-muted-foreground'
-                            }`}
-                          />
-                        </button>
-                        <div className="absolute top-3 left-3">
-                          <CompatibilityBadge score={score} />
-                        </div>
-                      </div>
-                      <CardContent className="pt-4">
-                        <h3 className="font-semibold text-lg mb-1">{pet.name}</h3>
-                        <p className="text-sm text-muted-foreground mb-3">
-                          {pet.age} {pet.age === 1 ? 'ano' : 'anos'} • {pet.breed || 'SRD'}
-                        </p>
-                        
-                        <div className="space-y-2 mb-4">
-                          <div className="flex justify-between text-xs">
-                            <span>Espaço</span>
-                            <span>{Math.round(factors.space)}%</span>
-                          </div>
-                          <Progress value={factors.space} className="h-1" />
-                          
-                          <div className="flex justify-between text-xs">
-                            <span>Energia</span>
-                            <span>{Math.round(factors.energy)}%</span>
-                          </div>
-                          <Progress value={factors.energy} className="h-1" />
-                        </div>
+                      <div className="grid md:grid-cols-[300px_1fr] gap-4">
+                        <Carousel className="w-full">
+                          <CarouselContent>
+                            {pet.photos.map((photo, index) => (
+                              <CarouselItem key={index}>
+                                <div className="relative h-64 md:h-full">
+                                  <img
+                                    src={photo}
+                                    alt={`${pet.name} - foto ${index + 1}`}
+                                    className="w-full h-full object-cover"
+                                  />
+                                </div>
+                              </CarouselItem>
+                            ))}
+                          </CarouselContent>
+                          {pet.photos.length > 1 && (
+                            <>
+                              <CarouselPrevious className="left-2" />
+                              <CarouselNext className="right-2" />
+                            </>
+                          )}
+                        </Carousel>
 
-                        <Button 
-                          className="w-full" 
-                          size="sm"
-                          onClick={() => toast.success(`Candidatura enviada para ${pet.name}!`)}
-                        >
-                          Candidatar-se
-                        </Button>
-                      </CardContent>
+                        <CardContent className="py-4">
+                          <div className="flex items-start justify-between mb-3">
+                            <div>
+                              <h3 className="font-semibold text-xl">{pet.name}</h3>
+                              <p className="text-sm text-muted-foreground">
+                                {pet.age} {pet.age === 1 ? 'ano' : 'anos'} • {pet.breed || 'SRD'}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <CompatibilityBadge score={score} showLabel />
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                onClick={() => toggleFavorite(pet.id)}
+                              >
+                                <Heart
+                                  className={`h-5 w-5 ${
+                                    favorites.includes(pet.id) ? 'fill-red-500 text-red-500' : ''
+                                  }`}
+                                />
+                              </Button>
+                            </div>
+                          </div>
+
+                          <p className="text-sm mb-4 line-clamp-2">{pet.description}</p>
+
+                          <div className="flex flex-wrap gap-2 mb-4">
+                            <Badge variant="outline" className="capitalize">{pet.size}</Badge>
+                            <Badge variant="outline" className="capitalize">{pet.energy} energia</Badge>
+                            <Badge variant="outline" className="capitalize">{pet.temperament}</Badge>
+                            {pet.specialNeeds !== 'nenhuma' && (
+                              <Badge variant="secondary">{pet.specialNeeds}</Badge>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-4 text-xs text-muted-foreground mb-4">
+                            <div className="flex items-center gap-1">
+                              <MapPin className="h-3 w-3" />
+                              {pet.city}
+                            </div>
+                            {pet.castrated && (
+                              <div className="flex items-center gap-1">
+                                <Syringe className="h-3 w-3" />
+                                Castrado
+                              </div>
+                            )}
+                            {pet.vaccinated && (
+                              <div className="flex items-center gap-1">
+                                <Syringe className="h-3 w-3" />
+                                Vacinado
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-3 mb-4">
+                            {pet.goodWithKids && <Heart className="h-4 w-4 text-pink-500" />}
+                            {pet.goodWithOtherPets && <PawPrint className="h-4 w-4 text-blue-500" />}
+                            {pet.adaptableToApartment && <Home className="h-4 w-4 text-green-500" />}
+                          </div>
+
+                          <Button 
+                            className="w-full gap-2"
+                            onClick={() => {
+                              toast.success('Candidatura enviada com sucesso!');
+                            }}
+                          >
+                            <Heart className="h-4 w-4" />
+                            Candidatar-se
+                          </Button>
+                        </CardContent>
+                      </div>
                     </Card>
-                    ))}
-                  </div>
-                )}
+                  ))}
+                </div>
               </CardContent>
             </Card>
           </main>

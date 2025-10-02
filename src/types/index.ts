@@ -2,6 +2,8 @@ export type PetSize = 'pequeno' | 'medio' | 'grande';
 export type PetEnergy = 'baixa' | 'media' | 'alta';
 export type PetPersonality = 'calmo' | 'brincalhao' | 'independente' | 'afetuoso' | 'protetor' | 'sociavel';
 export type ApplicationStatus = 'aguardando' | 'aprovado' | 'recusado' | 'mais-info';
+export type PetSpecialNeeds = 'nenhuma' | 'medicacao' | 'dieta-especial' | 'mobilidade-reduzida' | 'cuidados-especiais';
+export type PetTemperament = 'docil' | 'timido' | 'alerta' | 'dominante' | 'submisso';
 
 export interface Pet {
   id: string;
@@ -10,12 +12,20 @@ export interface Pet {
   size: PetSize;
   energy: PetEnergy;
   personality: PetPersonality[];
+  temperament: PetTemperament;
   breed?: string;
   description: string;
   city: string;
   photos: string[];
   institutionId: string;
   institutionName: string;
+  castrated: boolean;
+  vaccinated: boolean;
+  specialNeeds: PetSpecialNeeds;
+  goodWithKids: boolean;
+  goodWithOtherPets: boolean;
+  adaptableToApartment: boolean;
+  requiresExperience: boolean;
   createdAt: string;
 }
 
@@ -24,19 +34,27 @@ export interface AdopterProfile {
   name: string;
   email: string;
   phone?: string;
+  avatar?: string;
   homeType: 'apartamento' | 'casa' | 'sitio';
   spaceM2: number;
+  hasYard: boolean;
   hoursAwayPerDay: number;
   hasKids: boolean;
+  kidsAges?: string;
   hasElderly: boolean;
+  hasOtherPets: boolean;
+  otherPetsDescription?: string;
   allergies: boolean;
   budget: number;
   preferences: {
     size: PetSize[];
     energy: PetEnergy[];
     personality: PetPersonality[];
+    temperament: PetTemperament[];
   };
   location: string;
+  experienceLevel: 'nenhuma' | 'basica' | 'intermediaria' | 'avancada';
+  lifestyle: 'sedentario' | 'moderado' | 'ativo' | 'muito-ativo';
   createdAt: string;
 }
 
@@ -50,6 +68,7 @@ export interface Institution {
   city: string;
   description: string;
   policies: string;
+  avatar?: string;
   createdAt: string;
 }
 
