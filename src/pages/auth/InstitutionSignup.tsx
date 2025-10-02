@@ -13,9 +13,12 @@ import { institutionSignupSchema, type InstitutionSignupInput } from '@/lib/vali
 import { Building2, ArrowLeft, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCep } from '@/hooks/use-cep';
+import { useAuth } from '@/hooks/use-auth';
+import { supabase } from '@/integrations/supabase/client';
 
 export default function InstitutionSignup() {
   const navigate = useNavigate();
+  const { signUp } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const { fetchCep, loading: cepLoading } = useCep();
 
@@ -57,12 +60,97 @@ export default function InstitutionSignup() {
   const onSubmit = async (data: InstitutionSignupInput) => {
     setIsLoading(true);
     
-    setTimeout(() => {
-      console.log('Institution signup:', data);
-      toast.success('Cadastro realizado! Redirecionando para seu painel...');
+    // Create auth user
+    const { error: signUpError } = await signUp(data.email, data.password, {
+      full_name: data.name,
+      phone: data.phone,
+    });
+
+    if (signUpError) {
+      toast.error(signUpError.message === 'User already registered' 
+        ? 'Email já cadastrado' 
+        : 'Erro ao criar conta');
       setIsLoading(false);
-      navigate('/institution');
-    }, 1500);
+      return;
+    }
+
+    // Get the created user
+    const { data: { user } } = await supabase.auth.getUser();
+    
+    if (!user) {
+      toast.error('Erro ao criar perfil');
+      setIsLoading(false);
+      return;
+    }
+
+    // Create profile
+    const { error: profileError } = await supabase
+      .from('profiles')
+      .insert({
+        user_id: user.id,
+        full_name: data.name,
+        email: data.email,
+        phone: data.phone,
+        cep: data.cep,
+        street: data.street,
+        number: data.number,
+        complement: data.complement || null,
+        neighborhood: data.neighborhood,
+        city: data.city,
+        state: data.state,
+      });
+
+    if (profileError) {
+      toast.error('Erro ao criar perfil');
+      setIsLoading(false);
+      return;
+    }
+
+    // Create institution
+    const fullAddress = `${data.street}, ${data.number}${data.complement ? ', ' + data.complement : ''} - ${data.neighborhood}`;
+    
+    const { error: institutionError } = await supabase
+      .from('institutions')
+      .insert({
+        user_id: user.id,
+        name: data.name,
+        cnpj: data.cnpj,
+        phone: data.phone,
+        cep: data.cep,
+        street: data.street,
+        number: data.number,
+        complement: data.complement || null,
+        neighborhood: data.neighborhood,
+        city: data.city,
+        state: data.state,
+        address: fullAddress,
+        description: data.description || null,
+        policies: data.policies || null,
+      });
+
+    if (institutionError) {
+      toast.error('Erro ao criar instituição');
+      setIsLoading(false);
+      return;
+    }
+
+    // Assign institution role
+    const { error: roleError } = await supabase
+      .from('user_roles')
+      .insert({
+        user_id: user.id,
+        role: 'institution',
+      });
+
+    if (roleError) {
+      toast.error('Erro ao atribuir permissão');
+      setIsLoading(false);
+      return;
+    }
+
+    toast.success('Cadastro realizado! Bem-vindo ao PetMatch.');
+    setIsLoading(false);
+    navigate('/institution');
   };
 
   return (

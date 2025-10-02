@@ -12,9 +12,12 @@ import { adopterSignupSchema, type AdopterSignupInput } from '@/lib/validation/s
 import { Heart, ArrowLeft, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCep } from '@/hooks/use-cep';
+import { useAuth } from '@/hooks/use-auth';
+import { supabase } from '@/integrations/supabase/client';
 
 export default function AdopterSignup() {
   const navigate = useNavigate();
+  const { signUp } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const { fetchCep, loading: cepLoading } = useCep();
 
@@ -54,13 +57,55 @@ export default function AdopterSignup() {
   const onSubmit = async (data: AdopterSignupInput) => {
     setIsLoading(true);
     
-    // Simulate API call
-    setTimeout(() => {
-      console.log('Signup data:', data);
-      toast.success('Cadastro realizado com sucesso!');
+    // Create auth user
+    const { error: signUpError } = await signUp(data.email, data.password, {
+      full_name: data.name,
+      phone: data.phone,
+    });
+
+    if (signUpError) {
+      toast.error(signUpError.message === 'User already registered' 
+        ? 'Email já cadastrado' 
+        : 'Erro ao criar conta');
       setIsLoading(false);
-      navigate('/auth/adopter-onboarding');
-    }, 1500);
+      return;
+    }
+
+    // Get the created user
+    const { data: { user } } = await supabase.auth.getUser();
+    
+    if (!user) {
+      toast.error('Erro ao criar perfil');
+      setIsLoading(false);
+      return;
+    }
+
+    // Create profile with address
+    const { error: profileError } = await supabase
+      .from('profiles')
+      .insert({
+        user_id: user.id,
+        full_name: data.name,
+        email: data.email,
+        phone: data.phone || null,
+        cep: data.cep,
+        street: data.street,
+        number: data.number,
+        complement: data.complement || null,
+        neighborhood: data.neighborhood,
+        city: data.city,
+        state: data.state,
+      });
+
+    if (profileError) {
+      toast.error('Erro ao criar perfil');
+      setIsLoading(false);
+      return;
+    }
+
+    toast.success('Cadastro realizado! Complete seu perfil.');
+    setIsLoading(false);
+    navigate('/auth/adopter-onboarding');
   };
 
   return (
@@ -310,6 +355,12 @@ export default function AdopterSignup() {
               Já tem uma conta?{' '}
               <Link to="/auth/login" className="text-primary hover:underline">
                 Entrar
+              </Link>
+            </div>
+            
+            <div className="mt-2 text-center text-sm">
+              <Link to="/auth/institution-signup" className="text-primary hover:underline">
+                Cadastrar como Instituição
               </Link>
             </div>
           </CardContent>
