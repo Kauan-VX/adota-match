@@ -8,13 +8,16 @@ import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { MaskedInput } from '@/components/ui/masked-input';
 import { institutionSignupSchema, type InstitutionSignupInput } from '@/lib/validation/schemas';
-import { Building2, ArrowLeft } from 'lucide-react';
+import { Building2, ArrowLeft, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useCep } from '@/hooks/use-cep';
 
 export default function InstitutionSignup() {
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
+  const { fetchCep, loading: cepLoading } = useCep();
 
   const form = useForm<InstitutionSignupInput>({
     resolver: zodResolver(institutionSignupSchema),
@@ -23,14 +26,33 @@ export default function InstitutionSignup() {
       cnpj: '',
       email: '',
       phone: '',
-      address: '',
+      cep: '',
+      street: '',
+      number: '',
+      complement: '',
+      neighborhood: '',
       city: '',
+      state: '',
       description: '',
       policies: '',
       password: '',
       acceptTerms: false,
     },
   });
+
+  const handleCepBlur = async () => {
+    const cep = form.getValues('cep');
+    if (cep && cep.length === 9) {
+      const data = await fetchCep(cep);
+      if (data) {
+        form.setValue('street', data.logradouro);
+        form.setValue('neighborhood', data.bairro);
+        form.setValue('city', data.localidade);
+        form.setValue('state', data.uf);
+        form.setValue('complement', data.complemento);
+      }
+    }
+  };
 
   const onSubmit = async (data: InstitutionSignupInput) => {
     setIsLoading(true);
@@ -91,7 +113,7 @@ export default function InstitutionSignup() {
                       <FormItem>
                         <FormLabel>CNPJ</FormLabel>
                         <FormControl>
-                          <Input placeholder="XX.XXX.XXX/XXXX-XX" {...field} />
+                          <MaskedInput mask="cnpj" placeholder="XX.XXX.XXX/XXXX-XX" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -121,7 +143,61 @@ export default function InstitutionSignup() {
                       <FormItem>
                         <FormLabel>Telefone</FormLabel>
                         <FormControl>
-                          <Input placeholder="(XX) XXXXX-XXXX" {...field} />
+                          <MaskedInput mask="phone" placeholder="(XX) XXXXX-XXXX" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <FormField
+                  control={form.control}
+                  name="cep"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>CEP</FormLabel>
+                      <FormControl>
+                        <div className="relative">
+                          <MaskedInput 
+                            mask="cep" 
+                            placeholder="XXXXX-XXX" 
+                            {...field}
+                            onBlur={handleCepBlur}
+                          />
+                          {cepLoading && (
+                            <Loader2 className="absolute right-3 top-3 h-4 w-4 animate-spin" />
+                          )}
+                        </div>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <div className="grid md:grid-cols-3 gap-4">
+                  <FormField
+                    control={form.control}
+                    name="street"
+                    render={({ field }) => (
+                      <FormItem className="md:col-span-2">
+                        <FormLabel>Endereço</FormLabel>
+                        <FormControl>
+                          <Input placeholder="Rua, Avenida..." {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="number"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Número</FormLabel>
+                        <FormControl>
+                          <Input placeholder="123" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -132,12 +208,12 @@ export default function InstitutionSignup() {
                 <div className="grid md:grid-cols-2 gap-4">
                   <FormField
                     control={form.control}
-                    name="address"
+                    name="complement"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Endereço</FormLabel>
+                        <FormLabel>Complemento (opcional)</FormLabel>
                         <FormControl>
-                          <Input placeholder="Rua, número" {...field} />
+                          <Input placeholder="Sala 101" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -146,12 +222,42 @@ export default function InstitutionSignup() {
 
                   <FormField
                     control={form.control}
-                    name="city"
+                    name="neighborhood"
                     render={({ field }) => (
                       <FormItem>
+                        <FormLabel>Bairro</FormLabel>
+                        <FormControl>
+                          <Input placeholder="Centro" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <div className="grid md:grid-cols-3 gap-4">
+                  <FormField
+                    control={form.control}
+                    name="city"
+                    render={({ field }) => (
+                      <FormItem className="md:col-span-2">
                         <FormLabel>Cidade</FormLabel>
                         <FormControl>
                           <Input placeholder="São Paulo" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="state"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Estado</FormLabel>
+                        <FormControl>
+                          <Input placeholder="SP" maxLength={2} {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>

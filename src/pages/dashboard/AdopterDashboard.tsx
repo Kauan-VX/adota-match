@@ -14,6 +14,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { MaskedInput } from '@/components/ui/masked-input';
 import { ImageUpload } from '@/components/ui/image-upload';
 import { NotificationsDropdown } from '@/components/layout/NotificationsDropdown';
+import { AdditionalQuestionsModal } from '@/components/modals/AdditionalQuestionsModal';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel';
 import { Heart, MapPin, Clock, TrendingUp, PawPrint, Filter, Home, Syringe, Edit } from 'lucide-react';
 import { mockPets, mockApplications, mockAdopterProfile } from '@/lib/mock/seed';
@@ -26,6 +27,8 @@ export default function AdopterDashboard() {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [adopterAvatar, setAdopterAvatar] = useState<string[]>([]);
+  const [questionsModalOpen, setQuestionsModalOpen] = useState(false);
+  const [selectedPetForQuestions, setSelectedPetForQuestions] = useState<string | null>(null);
   const [filters, setFilters] = useState({
     city: '',
     breed: '',
@@ -43,6 +46,8 @@ export default function AdopterDashboard() {
       message: 'Instituto Patinhas Felizes solicitou mais informações sobre sua candidatura para Luna',
       timestamp: 'Há 2 horas',
       read: false,
+      petId: '1',
+      type: 'additional_questions' as const,
     },
     {
       id: '2',
@@ -50,8 +55,18 @@ export default function AdopterDashboard() {
       message: 'Sua candidatura para Max foi aprovada! Entre em contato com a instituição.',
       timestamp: 'Há 1 dia',
       read: true,
+      petId: '2',
     },
   ]);
+
+  // Mock perguntas adicionais
+  const additionalQuestions = {
+    '1': [
+      { id: 'q1', question: 'Você tem experiência prévia com pets?' },
+      { id: 'q2', question: 'Como você planeja lidar com os cuidados veterinários?' },
+      { id: 'q3', question: 'Quem cuidará do pet quando você estiver viajando?' },
+    ],
+  };
 
   const matches = mockPets
     .filter((pet) => {
@@ -75,9 +90,27 @@ export default function AdopterDashboard() {
   };
 
   const handleMarkAsRead = (id: string) => {
+    const notification = notifications.find(n => n.id === id);
+    
     setNotifications(prev =>
       prev.map(n => n.id === id ? { ...n, read: true } : n)
     );
+
+    // Se for uma notificação de perguntas adicionais, abrir o modal
+    if (notification?.type === 'additional_questions' && notification.petId) {
+      setSelectedPetForQuestions(notification.petId);
+      setQuestionsModalOpen(true);
+    }
+  };
+
+  const handleQuestionsSubmit = (answers: Record<string, string>) => {
+    console.log('Respostas enviadas:', answers);
+    // Aqui você enviaria para o backend
+  };
+
+  const getPetNameById = (petId: string) => {
+    const pet = mockPets.find(p => p.id === petId);
+    return pet?.name || 'Pet';
   };
 
   return (
@@ -364,44 +397,60 @@ export default function AdopterDashboard() {
               <CardContent>
                 {mockApplications.length > 0 ? (
                   <div className="space-y-4">
-                    {mockApplications.map((app) => (
-                      <div
-                        key={app.id}
-                        className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50 transition-colors"
-                      >
-                        <div className="flex items-center gap-4">
-                          <Avatar className="h-12 w-12">
-                            <AvatarImage src={app.pet.photos[0]} />
-                            <AvatarFallback>
-                              <PawPrint className="h-6 w-6" />
-                            </AvatarFallback>
-                          </Avatar>
-                          <div>
-                            <div className="font-semibold">{app.pet.name}</div>
-                            <div className="text-sm text-muted-foreground">
-                              {app.pet.institutionName}
+                    {mockApplications.map((app) => {
+                      const hasPendingQuestions = app.status === 'mais-info' && additionalQuestions[app.pet.id as keyof typeof additionalQuestions];
+                      
+                      return (
+                        <div
+                          key={app.id}
+                          className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50 transition-colors"
+                        >
+                          <div className="flex items-center gap-4">
+                            <Avatar className="h-12 w-12">
+                              <AvatarImage src={app.pet.photos[0]} />
+                              <AvatarFallback>
+                                <PawPrint className="h-6 w-6" />
+                              </AvatarFallback>
+                            </Avatar>
+                            <div>
+                              <div className="font-semibold">{app.pet.name}</div>
+                              <div className="text-sm text-muted-foreground">
+                                {app.pet.institutionName}
+                              </div>
                             </div>
                           </div>
+                          <div className="flex items-center gap-3">
+                            <CompatibilityBadge score={app.compatibility} />
+                            <Badge
+                              variant={
+                                app.status === 'aprovado'
+                                  ? 'default'
+                                  : app.status === 'recusado'
+                                  ? 'destructive'
+                                  : app.status === 'mais-info'
+                                  ? 'secondary'
+                                  : 'secondary'
+                              }
+                              className="capitalize"
+                            >
+                              {app.status === 'mais-info' ? 'Mais Info Solicitada' : app.status}
+                            </Badge>
+                            {hasPendingQuestions && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setSelectedPetForQuestions(app.pet.id);
+                                  setQuestionsModalOpen(true);
+                                }}
+                              >
+                                Responder Perguntas
+                              </Button>
+                            )}
+                          </div>
                         </div>
-                        <div className="flex items-center gap-3">
-                          <CompatibilityBadge score={app.compatibility} />
-                          <Badge
-                            variant={
-                              app.status === 'aprovado'
-                                ? 'default'
-                                : app.status === 'recusado'
-                                ? 'destructive'
-                                : app.status === 'mais-info'
-                                ? 'secondary'
-                                : 'secondary'
-                            }
-                            className="capitalize"
-                          >
-                            {app.status === 'mais-info' ? 'Mais Info Solicitada' : app.status}
-                          </Badge>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <EmptyState
@@ -641,6 +690,17 @@ export default function AdopterDashboard() {
           </main>
         </div>
       </div>
+
+      {/* Modal de Perguntas Adicionais */}
+      {selectedPetForQuestions && additionalQuestions[selectedPetForQuestions as keyof typeof additionalQuestions] && (
+        <AdditionalQuestionsModal
+          open={questionsModalOpen}
+          onOpenChange={setQuestionsModalOpen}
+          petName={getPetNameById(selectedPetForQuestions)}
+          questions={additionalQuestions[selectedPetForQuestions as keyof typeof additionalQuestions]}
+          onSubmit={handleQuestionsSubmit}
+        />
+      )}
     </div>
   );
 }

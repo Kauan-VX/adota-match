@@ -14,6 +14,24 @@ export const adopterSignupSchema = z.object({
     .refine((val) => !val || /^\(\d{2}\) \d{4,5}-\d{4}$/.test(val), {
       message: 'Telefone inválido. Use o formato (XX) XXXXX-XXXX',
     }),
+  cep: z.string()
+    .regex(/^\d{5}-\d{3}$/, 'CEP inválido. Use o formato XXXXX-XXX'),
+  street: z.string()
+    .trim()
+    .min(3, 'Endereço deve ter no mínimo 3 caracteres'),
+  number: z.string()
+    .trim()
+    .min(1, 'Número é obrigatório'),
+  complement: z.string().optional(),
+  neighborhood: z.string()
+    .trim()
+    .min(2, 'Bairro deve ter no mínimo 2 caracteres'),
+  city: z.string()
+    .trim()
+    .min(2, 'Cidade deve ter no mínimo 2 caracteres'),
+  state: z.string()
+    .trim()
+    .length(2, 'Estado deve ter 2 caracteres'),
   password: z.string()
     .min(8, 'Senha deve ter no mínimo 8 caracteres')
     .regex(/[A-Z]/, 'Senha deve conter ao menos uma letra maiúscula')
@@ -43,14 +61,24 @@ export const institutionSignupSchema = z.object({
   phone: z.string()
     .trim()
     .regex(/^\(\d{2}\) \d{4,5}-\d{4}$/, 'Telefone inválido. Use o formato (XX) XXXXX-XXXX'),
-  address: z.string()
+  cep: z.string()
+    .regex(/^\d{5}-\d{3}$/, 'CEP inválido. Use o formato XXXXX-XXX'),
+  street: z.string()
     .trim()
-    .min(10, 'Endereço deve ter no mínimo 10 caracteres')
-    .max(200, 'Endereço deve ter no máximo 200 caracteres'),
+    .min(3, 'Endereço deve ter no mínimo 3 caracteres'),
+  number: z.string()
+    .trim()
+    .min(1, 'Número é obrigatório'),
+  complement: z.string().optional(),
+  neighborhood: z.string()
+    .trim()
+    .min(2, 'Bairro deve ter no mínimo 2 caracteres'),
   city: z.string()
     .trim()
-    .min(3, 'Cidade deve ter no mínimo 3 caracteres')
-    .max(100, 'Cidade deve ter no máximo 100 caracteres'),
+    .min(2, 'Cidade deve ter no mínimo 2 caracteres'),
+  state: z.string()
+    .trim()
+    .length(2, 'Estado deve ter 2 caracteres'),
   description: z.string()
     .trim()
     .min(50, 'Descrição deve ter no mínimo 50 caracteres')
