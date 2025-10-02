@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -16,15 +16,20 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { MaskedInput } from '@/components/ui/masked-input';
 import { ImageUpload } from '@/components/ui/image-upload';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel';
-import { Building2, PawPrint, Users, TrendingUp, Plus, CheckCircle, XCircle, Info, Edit, Heart, MapPin, Calendar, Syringe, Home } from 'lucide-react';
-import { mockPets, mockApplications, mockInstitutions } from '@/lib/mock/seed';
+import { Building2, PawPrint, Users, TrendingUp, Plus, CheckCircle, XCircle, Info, Edit, Heart, MapPin, Calendar, Syringe, Home, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
+import { useAuth } from '@/hooks/use-auth';
+import { useInstitutionData } from '@/hooks/use-institution-data';
+import { usePets } from '@/hooks/use-pets';
+import { useApplications } from '@/hooks/use-applications';
+import { supabase } from '@/integrations/supabase/client';
 
 export default function InstitutionDashboard() {
-  const [institution, setInstitution] = useState(mockInstitutions[0]);
-  const institutionPets = mockPets.filter(p => p.institutionId === institution.id);
-  const applications = mockApplications;
+  const { user } = useAuth();
+  const { institution, loading: institutionLoading } = useInstitutionData();
+  const { pets, loading: petsLoading } = usePets(institution?.id);
+  const { applications, loading: appsLoading } = useApplications('institution');
   
   const [addPetDialogOpen, setAddPetDialogOpen] = useState(false);
   const [editPetDialogOpen, setEditPetDialogOpen] = useState(false);
@@ -36,6 +41,39 @@ export default function InstitutionDashboard() {
   
   const [newPetImages, setNewPetImages] = useState<string[]>([]);
   const [institutionAvatar, setInstitutionAvatar] = useState<string[]>([]);
+
+  // Show loading state
+  if (institutionLoading || petsLoading || appsLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  // Redirect if no institution profile
+  if (!institution) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <Card className="max-w-md">
+          <CardHeader>
+            <CardTitle>Acesso Negado</CardTitle>
+            <CardDescription>
+              Você precisa ser uma instituição cadastrada para acessar esta página.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild className="w-full">
+              <Link to="/">Voltar ao Início</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const pendingApps = applications.filter((app: any) => app.status === 'pending');
+  const approvedApps = applications.filter((app: any) => app.status === 'approved');
 
   return (
     <div className="min-h-screen bg-background">
@@ -67,7 +105,7 @@ export default function InstitutionDashboard() {
         <div className="grid md:grid-cols-4 gap-6 mb-8">
           <StatCard
             title="Pets Cadastrados"
-            value={institutionPets.length}
+            value={pets.length}
             icon={PawPrint}
             description="Total de animais"
           />
@@ -363,7 +401,7 @@ export default function InstitutionDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {institutionPets.map((pet) => (
+                  {pets.map((pet: any) => (
                     <Card key={pet.id} className="hover-lift overflow-hidden">
                       <Carousel className="w-full">
                         <CarouselContent>

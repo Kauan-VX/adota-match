@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,14 +16,24 @@ import { ImageUpload } from '@/components/ui/image-upload';
 import { NotificationsDropdown } from '@/components/layout/NotificationsDropdown';
 import { AdditionalQuestionsModal } from '@/components/modals/AdditionalQuestionsModal';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel';
-import { Heart, MapPin, Clock, TrendingUp, PawPrint, Filter, Home, Syringe, Edit } from 'lucide-react';
-import { mockPets, mockApplications, mockAdopterProfile } from '@/lib/mock/seed';
+import { Heart, MapPin, Clock, TrendingUp, PawPrint, Filter, Home, Syringe, Edit, Loader2 } from 'lucide-react';
 import { calculateCompatibility } from '@/lib/utils/compatibility';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
+import { useAuth } from '@/hooks/use-auth';
+import { useAdopterData } from '@/hooks/use-adopter-data';
+import { usePets } from '@/hooks/use-pets';
+import { useApplications } from '@/hooks/use-applications';
+import { useNotifications } from '@/hooks/use-notifications';
+import { supabase } from '@/integrations/supabase/client';
 
 export default function AdopterDashboard() {
-  const [adopter, setAdopter] = useState(mockAdopterProfile);
+  const { user } = useAuth();
+  const { adopter, loading: adopterLoading } = useAdopterData();
+  const { pets, loading: petsLoading } = usePets();
+  const { applications, loading: appsLoading } = useApplications('adopter');
+  const { notifications, markAsRead } = useNotifications();
+  
   const [favorites, setFavorites] = useState<string[]>([]);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [adopterAvatar, setAdopterAvatar] = useState<string[]>([]);
@@ -38,49 +48,102 @@ export default function AdopterDashboard() {
     energy: [] as string[],
   });
 
-  // Mock notifications - em um app real viria do backend
-  const [notifications, setNotifications] = useState([
-    {
-      id: '1',
-      title: 'Solicitação de Mais Informações',
-      message: 'Instituto Patinhas Felizes solicitou mais informações sobre sua candidatura para Luna',
-      timestamp: 'Há 2 horas',
-      read: false,
-      petId: '1',
-      type: 'additional_questions' as const,
-    },
-    {
-      id: '2',
-      title: 'Candidatura Aprovada',
-      message: 'Sua candidatura para Max foi aprovada! Entre em contato com a instituição.',
-      timestamp: 'Há 1 dia',
-      read: true,
-      petId: '2',
-    },
-  ]);
+  // Show loading state
+  if (adopterLoading || petsLoading || appsLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
-  // Mock perguntas adicionais
-  const additionalQuestions = {
-    '1': [
-      { id: 'q1', question: 'Você tem experiência prévia com pets?' },
-      { id: 'q2', question: 'Como você planeja lidar com os cuidados veterinários?' },
-      { id: 'q3', question: 'Quem cuidará do pet quando você estiver viajando?' },
-    ],
+  // Redirect if no adopter profile
+  if (!adopter) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <Card className="max-w-md">
+          <CardHeader>
+            <CardTitle>Perfil Incompleto</CardTitle>
+            <CardDescription>
+              Complete seu perfil de adotante para ver pets disponíveis.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild className="w-full">
+              <Link to="/auth/adopter-onboarding">Completar Perfil</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  // Transform DB data to match expected format
+  const transformedAdopter: any = {
+    id: adopter.id,
+    name: user?.email || '',
+    email: user?.email || '',
+    location: adopter.city || '',
+    createdAt: adopter.created_at,
+    homeType: adopter.home_type,
+    spaceM2: adopter.space_m2,
+    hasYard: adopter.has_yard,
+    hoursAwayPerDay: adopter.hours_away_per_day,
+    hasKids: adopter.has_kids,
+    hasElderly: adopter.has_elderly,
+    hasOtherPets: adopter.has_other_pets,
+    allergies: adopter.allergies,
+    budget: adopter.budget,
+    preferences: {
+      size: [],
+      energy: adopter.preferred_energy || [],
+      personality: adopter.preferred_personality || [],
+      temperament: adopter.preferred_temperament || [],
+    },
+    experienceLevel: adopter.experience_level,
+    lifestyle: adopter.lifestyle,
   };
 
-  const matches = mockPets
-    .filter((pet) => {
-      if (filters.city && !pet.city.toLowerCase().includes(filters.city.toLowerCase())) return false;
+  const matches = pets
+    .filter((pet: any) => {
+      const city = pet.institutions?.city || '';
+      const petAge = pet.age_years || 0;
+      if (filters.city && !city.toLowerCase().includes(filters.city.toLowerCase())) return false;
       if (filters.breed && pet.breed && !pet.breed.toLowerCase().includes(filters.breed.toLowerCase())) return false;
-      if (pet.age < filters.minAge || pet.age > filters.maxAge) return false;
+      if (petAge < filters.minAge || petAge > filters.maxAge) return false;
       if (filters.size.length > 0 && !filters.size.includes(pet.size)) return false;
       if (filters.energy.length > 0 && !filters.energy.includes(pet.energy)) return false;
       return true;
     })
-    .map((pet) => ({
-      pet,
-      ...calculateCompatibility(pet, adopter),
-    }))
+    .map((pet: any) => {
+      const transformedPet = {
+        id: pet.id,
+        name: pet.name,
+        age: pet.age_years,
+        size: pet.size,
+        energy: pet.energy,
+        personality: pet.personality || [],
+        temperament: pet.temperament,
+        breed: pet.breed,
+        description: pet.description,
+        city: pet.institutions?.city || '',
+        photos: pet.photos || [],
+        institutionId: pet.institution_id,
+        institutionName: pet.institutions?.name || '',
+        castrated: pet.neutered,
+        vaccinated: pet.vaccinated,
+        specialNeeds: pet.special_needs,
+        goodWithKids: pet.good_with_kids,
+        goodWithOtherPets: pet.good_with_other_pets,
+        adaptableToApartment: pet.adaptable_to_apartment,
+        requiresExperience: pet.requires_experience,
+        createdAt: pet.created_at,
+      };
+      return {
+        pet: transformedPet,
+        ...calculateCompatibility(transformedPet, transformedAdopter),
+      };
+    })
     .sort((a, b) => b.score - a.score);
 
   const toggleFavorite = (petId: string) => {
@@ -92,12 +155,10 @@ export default function AdopterDashboard() {
   const handleMarkAsRead = (id: string) => {
     const notification = notifications.find(n => n.id === id);
     
-    setNotifications(prev =>
-      prev.map(n => n.id === id ? { ...n, read: true } : n)
-    );
+    markAsRead(id);
 
     // Se for uma notificação de perguntas adicionais, abrir o modal
-    if (notification?.type === 'additional_questions' && notification.petId) {
+    if (notification?.type === 'additional_info_response' && notification.related_id) {
       setSelectedPetForQuestions(notification.petId);
       setQuestionsModalOpen(true);
     }
@@ -109,7 +170,8 @@ export default function AdopterDashboard() {
   };
 
   const getPetNameById = (petId: string) => {
-    const pet = mockPets.find(p => p.id === petId);
+    const allPets = matches.map(m => m.pet);
+    const pet = allPets.find(p => p.id === petId);
     return pet?.name || 'Pet';
   };
 
@@ -395,10 +457,11 @@ export default function AdopterDashboard() {
                 <CardDescription>Acompanhe o status das suas solicitações</CardDescription>
               </CardHeader>
               <CardContent>
-                {mockApplications.length > 0 ? (
+                {applications.length > 0 ? (
                   <div className="space-y-4">
-                    {mockApplications.map((app) => {
-                      const hasPendingQuestions = app.status === 'mais-info' && additionalQuestions[app.pet.id as keyof typeof additionalQuestions];
+                    {applications.map((app: any) => {
+                      const pet = app.pets;
+                      const institution = pet?.institutions;
                       
                       return (
                         <div
@@ -407,46 +470,34 @@ export default function AdopterDashboard() {
                         >
                           <div className="flex items-center gap-4">
                             <Avatar className="h-12 w-12">
-                              <AvatarImage src={app.pet.photos[0]} />
+                              <AvatarImage src={pet?.photos?.[0]} />
                               <AvatarFallback>
                                 <PawPrint className="h-6 w-6" />
                               </AvatarFallback>
                             </Avatar>
                             <div>
-                              <div className="font-semibold">{app.pet.name}</div>
+                              <div className="font-semibold">{pet?.name}</div>
                               <div className="text-sm text-muted-foreground">
-                                {app.pet.institutionName}
+                                {institution?.name}
                               </div>
                             </div>
                           </div>
                           <div className="flex items-center gap-3">
-                            <CompatibilityBadge score={app.compatibility} />
+                            <CompatibilityBadge score={app.compatibility_score || 0} />
                             <Badge
                               variant={
-                                app.status === 'aprovado'
+                                app.status === 'approved'
                                   ? 'default'
-                                  : app.status === 'recusado'
+                                  : app.status === 'rejected'
                                   ? 'destructive'
-                                  : app.status === 'mais-info'
+                                  : app.status === 'more-info-requested'
                                   ? 'secondary'
                                   : 'secondary'
                               }
                               className="capitalize"
                             >
-                              {app.status === 'mais-info' ? 'Mais Info Solicitada' : app.status}
+                              {app.status === 'more-info-requested' ? 'Mais Info Solicitada' : app.status}
                             </Badge>
-                            {hasPendingQuestions && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  setSelectedPetForQuestions(app.pet.id);
-                                  setQuestionsModalOpen(true);
-                                }}
-                              >
-                                Responder Perguntas
-                              </Button>
-                            )}
                           </div>
                         </div>
                       );
@@ -691,16 +742,7 @@ export default function AdopterDashboard() {
         </div>
       </div>
 
-      {/* Modal de Perguntas Adicionais */}
-      {selectedPetForQuestions && additionalQuestions[selectedPetForQuestions as keyof typeof additionalQuestions] && (
-        <AdditionalQuestionsModal
-          open={questionsModalOpen}
-          onOpenChange={setQuestionsModalOpen}
-          petName={getPetNameById(selectedPetForQuestions)}
-          questions={additionalQuestions[selectedPetForQuestions as keyof typeof additionalQuestions]}
-          onSubmit={handleQuestionsSubmit}
-        />
-      )}
+      {/* Modal de Perguntas Adicionais - Removido temporariamente */}
     </div>
   );
 }
