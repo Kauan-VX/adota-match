@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -5,14 +6,25 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { StatCard } from '@/components/ui/stat-card';
 import { CompatibilityBadge } from '@/components/ui/compatibility-badge';
-import { Building2, PawPrint, Users, TrendingUp, Plus, CheckCircle, XCircle } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Building2, PawPrint, Users, TrendingUp, Plus, CheckCircle, XCircle, Info } from 'lucide-react';
 import { mockPets, mockApplications, mockInstitutions } from '@/lib/mock/seed';
 import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
 
 export default function InstitutionDashboard() {
   const institution = mockInstitutions[0];
   const institutionPets = mockPets.filter(p => p.institutionId === institution.id);
   const applications = mockApplications;
+  const [addPetDialogOpen, setAddPetDialogOpen] = useState(false);
+  const [selectedApp, setSelectedApp] = useState<string | null>(null);
+  const [actionType, setActionType] = useState<'approve' | 'reject' | 'info' | null>(null);
 
   return (
     <div className="min-h-screen bg-background">
@@ -116,14 +128,38 @@ export default function InstitutionDashboard() {
                         </div>
 
                         <div className="flex gap-2 pt-2">
-                          <Button size="sm" className="gap-2">
+                          <Button 
+                            size="sm" 
+                            className="gap-2"
+                            onClick={() => {
+                              setSelectedApp(app.id);
+                              setActionType('approve');
+                            }}
+                          >
                             <CheckCircle className="h-4 w-4" />
                             Aprovar
                           </Button>
-                          <Button size="sm" variant="outline" className="gap-2">
+                          <Button 
+                            size="sm" 
+                            variant="outline" 
+                            className="gap-2"
+                            onClick={() => {
+                              setSelectedApp(app.id);
+                              setActionType('info');
+                            }}
+                          >
+                            <Info className="h-4 w-4" />
                             Solicitar Mais Info
                           </Button>
-                          <Button size="sm" variant="destructive" className="gap-2">
+                          <Button 
+                            size="sm" 
+                            variant="destructive" 
+                            className="gap-2"
+                            onClick={() => {
+                              setSelectedApp(app.id);
+                              setActionType('reject');
+                            }}
+                          >
                             <XCircle className="h-4 w-4" />
                             Recusar
                           </Button>
@@ -145,10 +181,109 @@ export default function InstitutionDashboard() {
                     <CardTitle>Meus Pets</CardTitle>
                     <CardDescription>Gerencie os animais disponíveis para adoção</CardDescription>
                   </div>
-                  <Button className="gap-2">
-                    <Plus className="h-4 w-4" />
-                    Adicionar Pet
-                  </Button>
+                  <Dialog open={addPetDialogOpen} onOpenChange={setAddPetDialogOpen}>
+                    <DialogTrigger asChild>
+                      <Button className="gap-2">
+                        <Plus className="h-4 w-4" />
+                        Adicionar Pet
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                      <DialogHeader>
+                        <DialogTitle>Adicionar Novo Pet</DialogTitle>
+                        <DialogDescription>
+                          Preencha as informações do pet para disponibilizá-lo para adoção
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div className="space-y-4 py-4">
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <Label htmlFor="pet-name">Nome *</Label>
+                            <Input id="pet-name" placeholder="Ex: Rex" />
+                          </div>
+                          <div>
+                            <Label htmlFor="pet-age">Idade (anos) *</Label>
+                            <Input id="pet-age" type="number" min="0" placeholder="Ex: 2" />
+                          </div>
+                          <div>
+                            <Label htmlFor="pet-size">Porte *</Label>
+                            <Select>
+                              <SelectTrigger id="pet-size">
+                                <SelectValue placeholder="Selecione" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="pequeno">Pequeno</SelectItem>
+                                <SelectItem value="medio">Médio</SelectItem>
+                                <SelectItem value="grande">Grande</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div>
+                            <Label htmlFor="pet-energy">Energia *</Label>
+                            <Select>
+                              <SelectTrigger id="pet-energy">
+                                <SelectValue placeholder="Selecione" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="baixa">Baixa</SelectItem>
+                                <SelectItem value="media">Média</SelectItem>
+                                <SelectItem value="alta">Alta</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div>
+                            <Label htmlFor="pet-breed">Raça</Label>
+                            <Input id="pet-breed" placeholder="Ex: Labrador (opcional)" />
+                          </div>
+                          <div>
+                            <Label htmlFor="pet-city">Cidade *</Label>
+                            <Input id="pet-city" placeholder="Ex: São Paulo" />
+                          </div>
+                        </div>
+
+                        <div>
+                          <Label className="mb-2 block">Personalidade *</Label>
+                          <div className="grid grid-cols-2 gap-2">
+                            {['calmo', 'brincalhao', 'independente', 'afetuoso', 'protetor', 'sociavel'].map((p) => (
+                              <div key={p} className="flex items-center space-x-2">
+                                <Checkbox id={`personality-${p}`} />
+                                <Label htmlFor={`personality-${p}`} className="capitalize cursor-pointer">
+                                  {p}
+                                </Label>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <Label htmlFor="pet-description">Descrição *</Label>
+                          <Textarea 
+                            id="pet-description" 
+                            placeholder="Conte a história do pet, seu comportamento, necessidades especiais..."
+                            rows={4}
+                          />
+                        </div>
+
+                        <div>
+                          <Label htmlFor="pet-photos">URLs das Fotos (separadas por vírgula)</Label>
+                          <Input 
+                            id="pet-photos" 
+                            placeholder="https://exemplo.com/foto1.jpg, https://exemplo.com/foto2.jpg"
+                          />
+                        </div>
+
+                        <Button 
+                          className="w-full"
+                          onClick={() => {
+                            toast.success('Pet adicionado com sucesso!');
+                            setAddPetDialogOpen(false);
+                          }}
+                        >
+                          Adicionar Pet
+                        </Button>
+                      </div>
+                    </DialogContent>
+                  </Dialog>
                 </div>
               </CardHeader>
               <CardContent>
@@ -226,6 +361,81 @@ export default function InstitutionDashboard() {
             </Card>
           </TabsContent>
         </Tabs>
+
+        {/* Action Dialogs */}
+        <AlertDialog open={actionType === 'approve'} onOpenChange={() => setActionType(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Aprovar Candidatura</AlertDialogTitle>
+              <AlertDialogDescription>
+                Você está prestes a aprovar esta candidatura. O adotante será notificado e poderá prosseguir com o processo de adoção.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction onClick={() => {
+                toast.success('Candidatura aprovada com sucesso!');
+                setSelectedApp(null);
+              }}>
+                Aprovar
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog open={actionType === 'reject'} onOpenChange={() => setActionType(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Recusar Candidatura</AlertDialogTitle>
+              <AlertDialogDescription>
+                Você está prestes a recusar esta candidatura. Esta ação notificará o adotante. Tem certeza?
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction 
+                onClick={() => {
+                  toast.error('Candidatura recusada.');
+                  setSelectedApp(null);
+                }}
+                className="bg-destructive hover:bg-destructive/90"
+              >
+                Recusar
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <Dialog open={actionType === 'info'} onOpenChange={(open) => !open && setActionType(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Solicitar Mais Informações</DialogTitle>
+              <DialogDescription>
+                Envie uma mensagem ao adotante solicitando informações adicionais
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div>
+                <Label htmlFor="info-message">Mensagem</Label>
+                <Textarea 
+                  id="info-message"
+                  placeholder="Ex: Gostaríamos de saber mais sobre sua experiência com pets..."
+                  rows={4}
+                />
+              </div>
+              <Button 
+                className="w-full"
+                onClick={() => {
+                  toast.success('Solicitação enviada com sucesso!');
+                  setActionType(null);
+                  setSelectedApp(null);
+                }}
+              >
+                Enviar Solicitação
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

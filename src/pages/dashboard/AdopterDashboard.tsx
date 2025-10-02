@@ -7,18 +7,44 @@ import { Separator } from '@/components/ui/separator';
 import { Progress } from '@/components/ui/progress';
 import { CompatibilityBadge } from '@/components/ui/compatibility-badge';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Heart, MapPin, Calendar, Clock, TrendingUp, PawPrint } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Slider } from '@/components/ui/slider';
+import { Heart, MapPin, Calendar, Clock, TrendingUp, PawPrint, Filter } from 'lucide-react';
 import { mockPets, mockApplications, mockAdopterProfile } from '@/lib/mock/seed';
 import { calculateCompatibility } from '@/lib/utils/compatibility';
 import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
 
 export default function AdopterDashboard() {
   const [favorites, setFavorites] = useState<string[]>([]);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [filters, setFilters] = useState({
+    city: '',
+    breed: '',
+    minAge: 0,
+    maxAge: 20,
+    size: [] as string[],
+    energy: [] as string[],
+  });
 
-  const matches = mockPets.map((pet) => ({
-    pet,
-    ...calculateCompatibility(pet, mockAdopterProfile),
-  })).sort((a, b) => b.score - a.score);
+  const matches = mockPets
+    .filter((pet) => {
+      if (filters.city && !pet.city.toLowerCase().includes(filters.city.toLowerCase())) return false;
+      if (filters.breed && pet.breed && !pet.breed.toLowerCase().includes(filters.breed.toLowerCase())) return false;
+      if (pet.age < filters.minAge || pet.age > filters.maxAge) return false;
+      if (filters.size.length > 0 && !filters.size.includes(pet.size)) return false;
+      if (filters.energy.length > 0 && !filters.energy.includes(pet.energy)) return false;
+      return true;
+    })
+    .map((pet) => ({
+      pet,
+      ...calculateCompatibility(pet, mockAdopterProfile),
+    }))
+    .sort((a, b) => b.score - a.score);
 
   const toggleFavorite = (petId: string) => {
     setFavorites((prev) =>
@@ -116,9 +142,101 @@ export default function AdopterDashboard() {
                   </div>
                 </div>
 
-                <Button className="w-full" variant="outline">
-                  Editar Perfil
-                </Button>
+                <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+                  <DialogTrigger asChild>
+                    <Button className="w-full" variant="outline">
+                      Editar Perfil
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                    <DialogHeader>
+                      <DialogTitle>Editar Perfil</DialogTitle>
+                      <DialogDescription>
+                        Atualize suas informações e preferências para melhorar seus matches
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-6 py-4">
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <Label htmlFor="name">Nome</Label>
+                          <Input id="name" defaultValue={mockAdopterProfile.name} />
+                        </div>
+                        <div>
+                          <Label htmlFor="email">Email</Label>
+                          <Input id="email" type="email" defaultValue={mockAdopterProfile.email} />
+                        </div>
+                        <div>
+                          <Label htmlFor="phone">Telefone</Label>
+                          <Input id="phone" defaultValue={mockAdopterProfile.phone} />
+                        </div>
+                        <div>
+                          <Label htmlFor="location">Localização</Label>
+                          <Input id="location" defaultValue={mockAdopterProfile.location} />
+                        </div>
+                      </div>
+
+                      <Separator />
+
+                      <div className="space-y-4">
+                        <h4 className="font-semibold">Moradia</h4>
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <Label htmlFor="homeType">Tipo de Moradia</Label>
+                            <Select defaultValue={mockAdopterProfile.homeType}>
+                              <SelectTrigger id="homeType">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="apartamento">Apartamento</SelectItem>
+                                <SelectItem value="casa">Casa</SelectItem>
+                                <SelectItem value="sitio">Sítio</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div>
+                            <Label htmlFor="spaceM2">Espaço (m²)</Label>
+                            <Input id="spaceM2" type="number" defaultValue={mockAdopterProfile.spaceM2} />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <Label htmlFor="hoursAwayPerDay">Horas fora de casa por dia</Label>
+                        <Input id="hoursAwayPerDay" type="number" min="0" max="24" defaultValue={mockAdopterProfile.hoursAwayPerDay} />
+                      </div>
+
+                      <div>
+                        <Label htmlFor="budget">Orçamento mensal (R$)</Label>
+                        <Input id="budget" type="number" defaultValue={mockAdopterProfile.budget} />
+                      </div>
+
+                      <div className="flex gap-6">
+                        <div className="flex items-center space-x-2">
+                          <Checkbox id="hasKids" defaultChecked={mockAdopterProfile.hasKids} />
+                          <Label htmlFor="hasKids">Tem crianças</Label>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <Checkbox id="hasElderly" defaultChecked={mockAdopterProfile.hasElderly} />
+                          <Label htmlFor="hasElderly">Tem idosos</Label>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <Checkbox id="allergies" defaultChecked={mockAdopterProfile.allergies} />
+                          <Label htmlFor="allergies">Alergias</Label>
+                        </div>
+                      </div>
+
+                      <Button 
+                        className="w-full" 
+                        onClick={() => {
+                          toast.success('Perfil atualizado com sucesso!');
+                          setEditDialogOpen(false);
+                        }}
+                      >
+                        Salvar Alterações
+                      </Button>
+                    </div>
+                  </DialogContent>
+                </Dialog>
               </CardContent>
             </Card>
           </aside>
@@ -184,14 +302,150 @@ export default function AdopterDashboard() {
             {/* Matches */}
             <Card>
               <CardHeader>
-                <CardTitle>Pets Compatíveis</CardTitle>
-                <CardDescription>
-                  Pets que combinam com seu perfil ordenados por compatibilidade
-                </CardDescription>
+                <div className="flex items-start justify-between">
+                  <div>
+                    <CardTitle>Pets Compatíveis</CardTitle>
+                    <CardDescription>
+                      Pets que combinam com seu perfil ordenados por compatibilidade
+                    </CardDescription>
+                  </div>
+                  <Dialog>
+                    <DialogTrigger asChild>
+                      <Button variant="outline" size="sm" className="gap-2">
+                        <Filter className="h-4 w-4" />
+                        Filtros
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-w-md">
+                      <DialogHeader>
+                        <DialogTitle>Filtrar Pets</DialogTitle>
+                        <DialogDescription>
+                          Refine sua busca por características específicas
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div className="space-y-6 py-4">
+                        <div>
+                          <Label htmlFor="filter-city">Cidade</Label>
+                          <Input
+                            id="filter-city"
+                            placeholder="Ex: São Paulo"
+                            value={filters.city}
+                            onChange={(e) => setFilters({ ...filters, city: e.target.value })}
+                          />
+                        </div>
+
+                        <div>
+                          <Label htmlFor="filter-breed">Raça</Label>
+                          <Input
+                            id="filter-breed"
+                            placeholder="Ex: Labrador"
+                            value={filters.breed}
+                            onChange={(e) => setFilters({ ...filters, breed: e.target.value })}
+                          />
+                        </div>
+
+                        <div>
+                          <Label>Idade (anos): {filters.minAge} - {filters.maxAge}</Label>
+                          <div className="pt-2 space-y-2">
+                            <div className="flex gap-4">
+                              <Input
+                                type="number"
+                                min="0"
+                                max="20"
+                                value={filters.minAge}
+                                onChange={(e) => setFilters({ ...filters, minAge: Number(e.target.value) })}
+                                className="w-20"
+                              />
+                              <span className="text-muted-foreground">até</span>
+                              <Input
+                                type="number"
+                                min="0"
+                                max="20"
+                                value={filters.maxAge}
+                                onChange={(e) => setFilters({ ...filters, maxAge: Number(e.target.value) })}
+                                className="w-20"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div>
+                          <Label className="mb-3 block">Porte</Label>
+                          <div className="space-y-2">
+                            {['pequeno', 'medio', 'grande'].map((size) => (
+                              <div key={size} className="flex items-center space-x-2">
+                                <Checkbox
+                                  id={`size-${size}`}
+                                  checked={filters.size.includes(size)}
+                                  onCheckedChange={(checked) => {
+                                    if (checked) {
+                                      setFilters({ ...filters, size: [...filters.size, size] });
+                                    } else {
+                                      setFilters({ ...filters, size: filters.size.filter(s => s !== size) });
+                                    }
+                                  }}
+                                />
+                                <Label htmlFor={`size-${size}`} className="capitalize cursor-pointer">
+                                  {size}
+                                </Label>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <Label className="mb-3 block">Energia</Label>
+                          <div className="space-y-2">
+                            {['baixa', 'media', 'alta'].map((energy) => (
+                              <div key={energy} className="flex items-center space-x-2">
+                                <Checkbox
+                                  id={`energy-${energy}`}
+                                  checked={filters.energy.includes(energy)}
+                                  onCheckedChange={(checked) => {
+                                    if (checked) {
+                                      setFilters({ ...filters, energy: [...filters.energy, energy] });
+                                    } else {
+                                      setFilters({ ...filters, energy: filters.energy.filter(e => e !== energy) });
+                                    }
+                                  }}
+                                />
+                                <Label htmlFor={`energy-${energy}`} className="capitalize cursor-pointer">
+                                  {energy}
+                                </Label>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <Button
+                          variant="outline"
+                          className="w-full"
+                          onClick={() => setFilters({
+                            city: '',
+                            breed: '',
+                            minAge: 0,
+                            maxAge: 20,
+                            size: [],
+                            energy: [],
+                          })}
+                        >
+                          Limpar Filtros
+                        </Button>
+                      </div>
+                    </DialogContent>
+                  </Dialog>
+                </div>
               </CardHeader>
               <CardContent>
-                <div className="grid sm:grid-cols-2 gap-4">
-                  {matches.slice(0, 4).map(({ pet, score, factors }) => (
+                {matches.length === 0 ? (
+                  <EmptyState
+                    icon={PawPrint}
+                    title="Nenhum pet encontrado"
+                    description="Tente ajustar os filtros para ver mais resultados"
+                  />
+                ) : (
+                  <div className="grid sm:grid-cols-2 gap-4">
+                  {matches.slice(0, 6).map(({ pet, score, factors }) => (
                     <Card key={pet.id} className="hover-lift overflow-hidden">
                       <div className="relative h-48">
                         <img
@@ -236,13 +490,18 @@ export default function AdopterDashboard() {
                           <Progress value={factors.energy} className="h-1" />
                         </div>
 
-                        <Button className="w-full" size="sm">
+                        <Button 
+                          className="w-full" 
+                          size="sm"
+                          onClick={() => toast.success(`Candidatura enviada para ${pet.name}!`)}
+                        >
                           Candidatar-se
                         </Button>
                       </CardContent>
                     </Card>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </CardContent>
             </Card>
           </main>

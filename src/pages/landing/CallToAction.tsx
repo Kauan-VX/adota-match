@@ -33,8 +33,7 @@ export function CallToAction() {
                 <Button
                   asChild
                   size="lg"
-                  variant="secondary"
-                  className="text-lg px-8 hover-lift"
+                  className="text-lg px-8 hover-lift bg-white text-primary hover:bg-white/90"
                 >
                   <Link to="/auth/adopter-signup">
                     Começar Agora
@@ -46,7 +45,7 @@ export function CallToAction() {
                   asChild
                   size="lg"
                   variant="outline"
-                  className="text-lg px-8 bg-white/10 border-white/30 text-white hover:bg-white/20 hover-lift"
+                  className="text-lg px-8 bg-white/10 border-white text-white hover:bg-white hover:text-primary hover-lift"
                 >
                   <Link to="/auth/institution-signup">
                     Sou Instituição
