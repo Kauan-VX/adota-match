@@ -82,10 +82,10 @@ export default function AdopterSignup() {
       return;
     }
 
-    // Create profile with address
+    // Create or update profile with address
     const { error: profileError } = await supabase
       .from('profiles')
-      .insert({
+      .upsert({
         user_id: user.id,
         full_name: data.name,
         email: data.email,
@@ -97,6 +97,8 @@ export default function AdopterSignup() {
         neighborhood: data.neighborhood,
         city: data.city,
         state: data.state,
+      }, {
+        onConflict: 'user_id'
       });
 
     if (profileError) {

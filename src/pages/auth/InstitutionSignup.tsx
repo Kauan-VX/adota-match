@@ -85,10 +85,10 @@ export default function InstitutionSignup() {
       return;
     }
 
-    // Create profile
+    // Create or update profile
     const { error: profileError } = await supabase
       .from('profiles')
-      .insert({
+      .upsert({
         user_id: user.id,
         full_name: data.name,
         email: data.email,
@@ -100,6 +100,8 @@ export default function InstitutionSignup() {
         neighborhood: data.neighborhood,
         city: data.city,
         state: data.state,
+      }, {
+        onConflict: 'user_id'
       });
 
     if (profileError) {
