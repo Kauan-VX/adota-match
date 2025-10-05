@@ -18,7 +18,7 @@ import { supabase } from '@/integrations/supabase/client';
 
 export default function InstitutionSignup() {
   const navigate = useNavigate();
-  const { signUp } = useAuth();
+  const { signUp, signIn } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const { fetchCep, loading: cepLoading } = useCep();
 
@@ -80,23 +80,34 @@ export default function InstitutionSignup() {
       return;
     }
 
-    // Check if email confirmation is required
-    if (!signUpData?.session) {
-      console.log('InstitutionSignup - Confirmação de email necessária (sem sessão)');
-      toast.success('Cadastro realizado! Verifique seu email para confirmar a conta.');
-      setIsLoading(false);
-      navigate('/auth/login');
-      return;
+    // If no session, try to sign in to establish one
+    if (!signUpData?.session && signUpData?.user) {
+      console.log('InstitutionSignup - Sem sessão, fazendo login automático...');
+      const { error: signInError } = await signIn(data.email, data.password);
+      
+      if (signInError) {
+        console.error('InstitutionSignup - Erro no login automático:', signInError);
+        toast.success('Cadastro realizado! Faça login para continuar.');
+        setIsLoading(false);
+        navigate('/auth/login');
+        return;
+      }
+
+      // Wait for session to be established
+      await new Promise(resolve => setTimeout(resolve, 500));
     }
 
-    // Session exists, get the user
-    const user = signUpData.user;
-    console.log('InstitutionSignup - User criado com sessão:', user);
+    // Get the current session user
+    const { data: { user }, error: getUserError } = await supabase.auth.getUser();
+    
+    console.log('InstitutionSignup - User final:', user);
+    console.log('InstitutionSignup - GetUser Error:', getUserError);
     
     if (!user) {
-      console.error('InstitutionSignup - Erro: dados de signup sem usuário');
-      toast.error('Erro ao criar conta');
+      console.error('InstitutionSignup - Erro: nenhum usuário autenticado');
+      toast.error('Erro ao autenticar. Faça login para continuar.');
       setIsLoading(false);
+      navigate('/auth/login');
       return;
     }
 
