@@ -85,10 +85,14 @@ export default function Login() {
       } else {
         navigate('/auth/adopter-onboarding');
       }
+    } else if (roleData?.role === 'admin') {
+      console.log('Redirecionando para /admin');
+      navigate('/admin');
     } else {
-      console.log('Nenhuma role encontrada, redirecionando para onboarding');
-      // No role assigned yet, redirect to adopter onboarding by default
-      navigate('/auth/adopter-onboarding');
+      console.log('ERRO: Nenhuma role encontrada para o usuário!');
+      toast.error('Erro: Nenhum tipo de conta encontrado. Por favor, entre em contato com o suporte.');
+      setIsLoading(false);
+      return;
     }
   };
 

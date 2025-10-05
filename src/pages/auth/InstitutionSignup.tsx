@@ -139,11 +139,15 @@ export default function InstitutionSignup() {
     }
 
     // Check if user already has a role
-    const { data: existingRole } = await supabase
+    const { data: existingRole, error: checkRoleError } = await supabase
       .from('user_roles')
       .select('role')
       .eq('user_id', user.id)
       .maybeSingle();
+
+    console.log('InstitutionSignup - User ID:', user.id);
+    console.log('InstitutionSignup - Existing Role:', existingRole);
+    console.log('InstitutionSignup - Check Role Error:', checkRoleError);
 
     if (existingRole) {
       // Update existing role to institution
@@ -151,6 +155,8 @@ export default function InstitutionSignup() {
         .from('user_roles')
         .update({ role: 'institution' })
         .eq('user_id', user.id);
+
+      console.log('InstitutionSignup - Update Role Error:', roleError);
 
       if (roleError) {
         console.error('Erro ao atualizar role:', roleError);
@@ -167,12 +173,31 @@ export default function InstitutionSignup() {
           role: 'institution',
         });
 
+      console.log('InstitutionSignup - Insert Role Error:', roleError);
+
       if (roleError) {
         console.error('Erro ao inserir role:', roleError);
         toast.error('Erro ao atribuir permissão de instituição');
         setIsLoading(false);
         return;
       }
+    }
+
+    // Verify role was created successfully
+    const { data: verifyRole, error: verifyError } = await supabase
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', user.id)
+      .single();
+
+    console.log('InstitutionSignup - Verify Role:', verifyRole);
+    console.log('InstitutionSignup - Verify Error:', verifyError);
+
+    if (!verifyRole || verifyRole.role !== 'institution') {
+      console.error('Role não foi criado corretamente!');
+      toast.error('Erro ao verificar permissão de instituição');
+      setIsLoading(false);
+      return;
     }
 
     toast.success('Cadastro realizado! Bem-vindo ao PetMatch.');
