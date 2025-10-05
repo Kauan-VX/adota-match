@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "./use-auth";
 import {
   fetchAdopterWithProfile,
+  updateAdopterProfile,
   type AdopterWithProfile,
 } from "@/lib/utils/adopter-utils";
 
@@ -25,5 +26,19 @@ export function useAdopterData() {
     fetchData();
   }, [user]);
 
-  return { adopter, loading, setAdopter };
+  const updateProfile = async (profileData: any, adopterData: any) => {
+    if (!user) return { success: false, error: "User not authenticated" };
+    
+    const result = await updateAdopterProfile(user.id, profileData, adopterData);
+    
+    if (result.success) {
+      // Refresh adopter data
+      const updatedData = await fetchAdopterWithProfile(user.id);
+      setAdopter(updatedData);
+    }
+    
+    return result;
+  };
+
+  return { adopter, loading, setAdopter, updateProfile };
 }

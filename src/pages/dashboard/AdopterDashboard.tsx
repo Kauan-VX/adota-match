@@ -65,7 +65,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 export default function AdopterDashboard() {
   const { user } = useAuth();
-  const { adopter, loading: adopterLoading } = useAdopterData();
+  const { adopter, loading: adopterLoading, updateProfile } = useAdopterData();
   const { pets, loading: petsLoading } = usePets();
   const { applications, loading: appsLoading } = useApplications("adopter");
   const { notifications, markAsRead } = useNotifications();
@@ -85,6 +85,53 @@ export default function AdopterDashboard() {
     size: [] as string[],
     energy: [] as string[],
   });
+  const [isSaving, setIsSaving] = useState(false);
+  
+  // Edit form state
+  const [editFormData, setEditFormData] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    location: "",
+    homeType: "",
+    spaceM2: 0,
+    hasYard: false,
+    hoursAwayPerDay: 0,
+    budget: 0,
+    experienceLevel: "",
+    lifestyle: "",
+    hasKids: false,
+    hasElderly: false,
+    hasOtherPets: false,
+    allergies: false,
+  });
+
+  // Initialize form data when adopter loads
+  useEffect(() => {
+    if (adopter) {
+      setEditFormData({
+        name: adopter.profiles?.full_name || "",
+        email: adopter.profiles?.email || "",
+        phone: adopter.profiles?.phone || "",
+        location: adopter.profiles?.city || "",
+        homeType: adopter.home_type,
+        spaceM2: adopter.space_m2,
+        hasYard: adopter.has_yard,
+        hoursAwayPerDay: adopter.hours_away_per_day,
+        budget: adopter.budget,
+        experienceLevel: adopter.experience_level,
+        lifestyle: adopter.lifestyle,
+        hasKids: adopter.has_kids,
+        hasElderly: adopter.has_elderly,
+        hasOtherPets: adopter.has_other_pets,
+        allergies: adopter.allergies,
+      });
+      
+      if (adopter.profiles?.avatar_url) {
+        setAdopterAvatar([adopter.profiles.avatar_url]);
+      }
+    }
+  }, [adopter]);
 
   // Show loading state
   if (adopterLoading || petsLoading || appsLoading) {
@@ -407,7 +454,8 @@ export default function AdopterDashboard() {
                           <Label htmlFor="name">Nome</Label>
                           <Input
                             id="name"
-                            defaultValue={transformedAdopter.name}
+                            value={editFormData.name}
+                            onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
                           />
                         </div>
                         <div>
@@ -415,7 +463,8 @@ export default function AdopterDashboard() {
                           <Input
                             id="email"
                             type="email"
-                            defaultValue={transformedAdopter.email}
+                            value={editFormData.email}
+                            onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
                           />
                         </div>
                         <div>
@@ -423,14 +472,16 @@ export default function AdopterDashboard() {
                           <MaskedInput
                             id="phone"
                             mask="phone"
-                            defaultValue={adopter.profiles?.phone || ""}
+                            value={editFormData.phone}
+                            onChange={(e: any) => setEditFormData({ ...editFormData, phone: e.target.value })}
                           />
                         </div>
                         <div>
                           <Label htmlFor="location">Localização</Label>
                           <Input
                             id="location"
-                            defaultValue={transformedAdopter.location}
+                            value={editFormData.location}
+                            onChange={(e) => setEditFormData({ ...editFormData, location: e.target.value })}
                           />
                         </div>
                       </div>
@@ -442,7 +493,7 @@ export default function AdopterDashboard() {
                         <div className="grid grid-cols-2 gap-4">
                           <div>
                             <Label htmlFor="homeType">Tipo de Moradia</Label>
-                            <Select defaultValue={transformedAdopter.homeType}>
+                            <Select value={editFormData.homeType} onValueChange={(value) => setEditFormData({ ...editFormData, homeType: value })}>
                               <SelectTrigger id="homeType">
                                 <SelectValue />
                               </SelectTrigger>
@@ -460,7 +511,8 @@ export default function AdopterDashboard() {
                             <Input
                               id="spaceM2"
                               type="number"
-                              defaultValue={transformedAdopter.spaceM2}
+                              value={editFormData.spaceM2}
+                              onChange={(e) => setEditFormData({ ...editFormData, spaceM2: parseInt(e.target.value) || 0 })}
                             />
                           </div>
                         </div>
@@ -468,7 +520,8 @@ export default function AdopterDashboard() {
                         <div className="flex items-center space-x-2">
                           <Checkbox
                             id="hasYard"
-                            defaultChecked={transformedAdopter.hasYard}
+                            checked={editFormData.hasYard}
+                            onCheckedChange={(checked) => setEditFormData({ ...editFormData, hasYard: !!checked })}
                           />
                           <Label htmlFor="hasYard">Tem quintal</Label>
                         </div>
@@ -483,7 +536,8 @@ export default function AdopterDashboard() {
                           type="number"
                           min="0"
                           max="24"
-                          defaultValue={transformedAdopter.hoursAwayPerDay}
+                          value={editFormData.hoursAwayPerDay}
+                          onChange={(e) => setEditFormData({ ...editFormData, hoursAwayPerDay: parseInt(e.target.value) || 0 })}
                         />
                       </div>
 
@@ -492,7 +546,8 @@ export default function AdopterDashboard() {
                         <Input
                           id="budget"
                           type="number"
-                          defaultValue={transformedAdopter.budget}
+                          value={editFormData.budget}
+                          onChange={(e) => setEditFormData({ ...editFormData, budget: parseInt(e.target.value) || 0 })}
                         />
                       </div>
 
@@ -501,7 +556,8 @@ export default function AdopterDashboard() {
                           Nível de Experiência
                         </Label>
                         <Select
-                          defaultValue={transformedAdopter.experienceLevel}
+                          value={editFormData.experienceLevel}
+                          onValueChange={(value) => setEditFormData({ ...editFormData, experienceLevel: value })}
                         >
                           <SelectTrigger id="experienceLevel">
                             <SelectValue />
@@ -519,7 +575,7 @@ export default function AdopterDashboard() {
 
                       <div>
                         <Label htmlFor="lifestyle">Estilo de Vida</Label>
-                        <Select defaultValue={transformedAdopter.lifestyle}>
+                        <Select value={editFormData.lifestyle} onValueChange={(value) => setEditFormData({ ...editFormData, lifestyle: value })}>
                           <SelectTrigger id="lifestyle">
                             <SelectValue />
                           </SelectTrigger>
@@ -540,65 +596,85 @@ export default function AdopterDashboard() {
                         <div className="flex items-center space-x-2">
                           <Checkbox
                             id="hasKids"
-                            defaultChecked={transformedAdopter.hasKids}
+                            checked={editFormData.hasKids}
+                            onCheckedChange={(checked) => setEditFormData({ ...editFormData, hasKids: !!checked })}
                           />
                           <Label htmlFor="hasKids">Tem crianças</Label>
                         </div>
                         <div className="flex items-center space-x-2">
                           <Checkbox
                             id="hasElderly"
-                            defaultChecked={transformedAdopter.hasElderly}
+                            checked={editFormData.hasElderly}
+                            onCheckedChange={(checked) => setEditFormData({ ...editFormData, hasElderly: !!checked })}
                           />
                           <Label htmlFor="hasElderly">Tem idosos</Label>
                         </div>
                         <div className="flex items-center space-x-2">
                           <Checkbox
                             id="hasOtherPets"
-                            defaultChecked={transformedAdopter.hasOtherPets}
+                            checked={editFormData.hasOtherPets}
+                            onCheckedChange={(checked) => setEditFormData({ ...editFormData, hasOtherPets: !!checked })}
                           />
                           <Label htmlFor="hasOtherPets">Tem outros pets</Label>
                         </div>
                         <div className="flex items-center space-x-2">
                           <Checkbox
                             id="allergies"
-                            defaultChecked={transformedAdopter.allergies}
+                            checked={editFormData.allergies}
+                            onCheckedChange={(checked) => setEditFormData({ ...editFormData, allergies: !!checked })}
                           />
                           <Label htmlFor="allergies">Alergias</Label>
                         </div>
                       </div>
 
-                      {transformedAdopter.hasKids && (
-                        <div>
-                          <Label htmlFor="kidsAges">Idades das Crianças</Label>
-                          <Input
-                            id="kidsAges"
-                            defaultValue={adopter.kidsAges}
-                            placeholder="Ex: 5, 8, 12"
-                          />
-                        </div>
-                      )}
-
-                      {adopter.hasOtherPets && (
-                        <div>
-                          <Label htmlFor="otherPetsDescription">
-                            Descrição dos Outros Pets
-                          </Label>
-                          <Input
-                            id="otherPetsDescription"
-                            defaultValue={adopter.otherPetsDescription}
-                            placeholder="Ex: 1 cachorro pequeno, 2 gatos"
-                          />
-                        </div>
-                      )}
-
                       <Button
                         className="w-full"
-                        onClick={() => {
-                          toast.success("Perfil atualizado com sucesso!");
-                          setEditDialogOpen(false);
+                        disabled={isSaving}
+                        onClick={async () => {
+                          setIsSaving(true);
+                          
+                          const profileData = {
+                            full_name: editFormData.name,
+                            email: editFormData.email,
+                            phone: editFormData.phone,
+                            city: editFormData.location,
+                            avatar_url: adopterAvatar[0] || null,
+                          };
+                          
+                          const adopterData = {
+                            home_type: editFormData.homeType,
+                            space_m2: editFormData.spaceM2,
+                            has_yard: editFormData.hasYard,
+                            hours_away_per_day: editFormData.hoursAwayPerDay,
+                            budget: editFormData.budget,
+                            experience_level: editFormData.experienceLevel,
+                            lifestyle: editFormData.lifestyle,
+                            has_kids: editFormData.hasKids,
+                            has_elderly: editFormData.hasElderly,
+                            has_other_pets: editFormData.hasOtherPets,
+                            allergies: editFormData.allergies,
+                          };
+                          
+                          const result = await updateProfile(profileData, adopterData);
+                          
+                          setIsSaving(false);
+                          
+                          if (result.success) {
+                            toast.success("Perfil atualizado com sucesso!");
+                            setEditDialogOpen(false);
+                          } else {
+                            toast.error(`Erro ao atualizar perfil: ${result.error}`);
+                          }
                         }}
                       >
-                        Salvar Alterações
+                        {isSaving ? (
+                          <>
+                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                            Salvando...
+                          </>
+                        ) : (
+                          "Salvar Alterações"
+                        )}
                       </Button>
                     </div>
                   </DialogContent>
