@@ -10,6 +10,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Heart, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/use-auth';
+import { supabase } from '@/integrations/supabase/client';
 
 const loginSchema = z.object({
   email: z.string().email('Email inválido'),
@@ -44,8 +45,44 @@ export default function Login() {
       return;
     }
 
+    // Get user and check role
+    const { data: { user } } = await supabase.auth.getUser();
+    
+    if (!user) {
+      toast.error('Erro ao obter dados do usuário');
+      setIsLoading(false);
+      return;
+    }
+
+    // Check user role
+    const { data: roleData } = await supabase
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
     toast.success('Login realizado com sucesso!');
-    navigate('/dashboard');
+    
+    // Redirect based on role
+    if (roleData?.role === 'institution') {
+      navigate('/institution');
+    } else if (roleData?.role === 'adopter') {
+      // Check if adopter profile is complete
+      const { data: adopterData } = await supabase
+        .from('adopters')
+        .select('id')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      
+      if (adopterData) {
+        navigate('/dashboard');
+      } else {
+        navigate('/auth/adopter-onboarding');
+      }
+    } else {
+      // No role assigned yet, redirect to adopter onboarding by default
+      navigate('/auth/adopter-onboarding');
+    }
   };
 
   return (
