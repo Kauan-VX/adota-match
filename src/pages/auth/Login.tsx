@@ -55,18 +55,24 @@ export default function Login() {
     }
 
     // Check user role
-    const { data: roleData } = await supabase
+    const { data: roleData, error: roleError } = await supabase
       .from('user_roles')
       .select('role')
       .eq('user_id', user.id)
       .maybeSingle();
 
+    console.log('Login - User ID:', user.id);
+    console.log('Login - Role Data:', roleData);
+    console.log('Login - Role Error:', roleError);
+
     toast.success('Login realizado com sucesso!');
     
     // Redirect based on role
     if (roleData?.role === 'institution') {
+      console.log('Redirecionando para /institution');
       navigate('/institution');
     } else if (roleData?.role === 'adopter') {
+      console.log('Redirecionando para dashboard ou onboarding');
       // Check if adopter profile is complete
       const { data: adopterData } = await supabase
         .from('adopters')
@@ -80,6 +86,7 @@ export default function Login() {
         navigate('/auth/adopter-onboarding');
       }
     } else {
+      console.log('Nenhuma role encontrada, redirecionando para onboarding');
       // No role assigned yet, redirect to adopter onboarding by default
       navigate('/auth/adopter-onboarding');
     }

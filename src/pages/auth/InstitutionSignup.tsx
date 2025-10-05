@@ -138,18 +138,41 @@ export default function InstitutionSignup() {
       return;
     }
 
-    // Assign institution role
-    const { error: roleError } = await supabase
+    // Check if user already has a role
+    const { data: existingRole } = await supabase
       .from('user_roles')
-      .insert({
-        user_id: user.id,
-        role: 'institution',
-      });
+      .select('role')
+      .eq('user_id', user.id)
+      .maybeSingle();
 
-    if (roleError) {
-      toast.error('Erro ao atribuir permissão');
-      setIsLoading(false);
-      return;
+    if (existingRole) {
+      // Update existing role to institution
+      const { error: roleError } = await supabase
+        .from('user_roles')
+        .update({ role: 'institution' })
+        .eq('user_id', user.id);
+
+      if (roleError) {
+        console.error('Erro ao atualizar role:', roleError);
+        toast.error('Erro ao atribuir permissão de instituição');
+        setIsLoading(false);
+        return;
+      }
+    } else {
+      // Insert new role
+      const { error: roleError } = await supabase
+        .from('user_roles')
+        .insert({
+          user_id: user.id,
+          role: 'institution',
+        });
+
+      if (roleError) {
+        console.error('Erro ao inserir role:', roleError);
+        toast.error('Erro ao atribuir permissão de instituição');
+        setIsLoading(false);
+        return;
+      }
     }
 
     toast.success('Cadastro realizado! Bem-vindo ao PetMatch.');

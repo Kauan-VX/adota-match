@@ -101,15 +101,24 @@ export default function AdopterOnboarding() {
         if (insertError) throw insertError;
       }
 
-      // Check if role exists
+      // Check if user already has any role
       const { data: existingRole } = await supabase
         .from('user_roles')
-        .select('id')
+        .select('role')
         .eq('user_id', user.id)
-        .eq('role', 'adopter')
         .maybeSingle();
 
-      if (!existingRole) {
+      if (existingRole && existingRole.role !== 'adopter') {
+        // Update existing role to adopter
+        const { error: roleError } = await supabase
+          .from('user_roles')
+          .update({ role: 'adopter' })
+          .eq('user_id', user.id);
+
+        if (roleError) {
+          console.error('Erro ao atualizar role:', roleError);
+        }
+      } else if (!existingRole) {
         // Insert role only if it doesn't exist
         const { error: roleError } = await supabase
           .from('user_roles')
@@ -119,7 +128,7 @@ export default function AdopterOnboarding() {
           });
 
         if (roleError) {
-          console.error('Role error:', roleError);
+          console.error('Erro ao inserir role:', roleError);
         }
       }
 
