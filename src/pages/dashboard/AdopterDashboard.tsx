@@ -114,21 +114,23 @@ export default function AdopterDashboard() {
         email: adopter.profiles?.email || "",
         phone: adopter.profiles?.phone || "",
         location: adopter.profiles?.city || "",
-        homeType: adopter.home_type,
-        spaceM2: adopter.space_m2,
-        hasYard: adopter.has_yard,
-        hoursAwayPerDay: adopter.hours_away_per_day,
-        budget: adopter.budget,
-        experienceLevel: adopter.experience_level,
-        lifestyle: adopter.lifestyle,
-        hasKids: adopter.has_kids,
-        hasElderly: adopter.has_elderly,
-        hasOtherPets: adopter.has_other_pets,
-        allergies: adopter.allergies,
+        homeType: adopter.home_type || "",
+        spaceM2: adopter.space_m2 || 0,
+        hasYard: adopter.has_yard || false,
+        hoursAwayPerDay: adopter.hours_away_per_day || 0,
+        budget: adopter.budget || 0,
+        experienceLevel: adopter.experience_level || "",
+        lifestyle: adopter.lifestyle || "",
+        hasKids: adopter.has_kids || false,
+        hasElderly: adopter.has_elderly || false,
+        hasOtherPets: adopter.has_other_pets || false,
+        allergies: adopter.allergies || false,
       });
       
       if (adopter.profiles?.avatar_url) {
         setAdopterAvatar([adopter.profiles.avatar_url]);
+      } else {
+        setAdopterAvatar([]);
       }
     }
   }, [adopter]);
