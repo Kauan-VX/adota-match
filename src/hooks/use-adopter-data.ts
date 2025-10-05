@@ -1,29 +1,28 @@
-import { useEffect, useState } from 'react';
-import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from './use-auth';
+import { useEffect, useState } from "react";
+import { useAuth } from "./use-auth";
+import {
+  fetchAdopterWithProfile,
+  type AdopterWithProfile,
+} from "@/lib/utils/adopter-utils";
 
 export function useAdopterData() {
   const { user } = useAuth();
-  const [adopter, setAdopter] = useState<any>(null);
+  const [adopter, setAdopter] = useState<AdopterWithProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
 
-    const fetchAdopter = async () => {
-      const { data, error } = await supabase
-        .from('adopters')
-        .select('*')
-        .eq('user_id', user.id)
-        .maybeSingle();
-
-      if (!error && data) {
-        setAdopter(data);
-      }
+    const fetchData = async () => {
+      const data = await fetchAdopterWithProfile(user.id);
+      setAdopter(data);
       setLoading(false);
     };
 
-    fetchAdopter();
+    fetchData();
   }, [user]);
 
   return { adopter, loading, setAdopter };

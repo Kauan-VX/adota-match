@@ -1,47 +1,85 @@
-import { useState, useEffect } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Separator } from '@/components/ui/separator';
-import { CompatibilityBadge } from '@/components/ui/compatibility-badge';
-import { EmptyState } from '@/components/ui/empty-state';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Checkbox } from '@/components/ui/checkbox';
-import { MaskedInput } from '@/components/ui/masked-input';
-import { ImageUpload } from '@/components/ui/image-upload';
-import { NotificationsDropdown } from '@/components/layout/NotificationsDropdown';
-import { AdditionalQuestionsModal } from '@/components/modals/AdditionalQuestionsModal';
-import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel';
-import { Heart, MapPin, Clock, TrendingUp, PawPrint, Filter, Home, Syringe, Edit, Loader2 } from 'lucide-react';
-import { calculateCompatibility } from '@/lib/utils/compatibility';
-import { Link } from 'react-router-dom';
-import { toast } from 'sonner';
-import { useAuth } from '@/hooks/use-auth';
-import { useAdopterData } from '@/hooks/use-adopter-data';
-import { usePets } from '@/hooks/use-pets';
-import { useApplications } from '@/hooks/use-applications';
-import { useNotifications } from '@/hooks/use-notifications';
-import { supabase } from '@/integrations/supabase/client';
+import { useState, useEffect } from "react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Separator } from "@/components/ui/separator";
+import { CompatibilityBadge } from "@/components/ui/compatibility-badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { MaskedInput } from "@/components/ui/masked-input";
+import { ImageUpload } from "@/components/ui/image-upload";
+import { NotificationsDropdown } from "@/components/layout/NotificationsDropdown";
+import { AdditionalQuestionsModal } from "@/components/modals/AdditionalQuestionsModal";
+import {
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselNext,
+  CarouselPrevious,
+} from "@/components/ui/carousel";
+import {
+  Heart,
+  MapPin,
+  Clock,
+  TrendingUp,
+  PawPrint,
+  Filter,
+  Home,
+  Syringe,
+  Edit,
+  Loader2,
+} from "lucide-react";
+import { calculateCompatibility } from "@/lib/utils/compatibility";
+import { Link } from "react-router-dom";
+import { toast } from "sonner";
+import { useAuth } from "@/hooks/use-auth";
+import { useAdopterData } from "@/hooks/use-adopter-data";
+import { usePets } from "@/hooks/use-pets";
+import { useApplications } from "@/hooks/use-applications";
+import { useNotifications } from "@/hooks/use-notifications";
+import { supabase } from "@/integrations/supabase/client";
 
 export default function AdopterDashboard() {
   const { user } = useAuth();
   const { adopter, loading: adopterLoading } = useAdopterData();
   const { pets, loading: petsLoading } = usePets();
-  const { applications, loading: appsLoading } = useApplications('adopter');
+  const { applications, loading: appsLoading } = useApplications("adopter");
   const { notifications, markAsRead } = useNotifications();
-  
+
   const [favorites, setFavorites] = useState<string[]>([]);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [adopterAvatar, setAdopterAvatar] = useState<string[]>([]);
   const [questionsModalOpen, setQuestionsModalOpen] = useState(false);
-  const [selectedPetForQuestions, setSelectedPetForQuestions] = useState<string | null>(null);
+  const [selectedPetForQuestions, setSelectedPetForQuestions] = useState<
+    string | null
+  >(null);
   const [filters, setFilters] = useState({
-    city: '',
-    breed: '',
+    city: "",
+    breed: "",
     minAge: 0,
     maxAge: 20,
     size: [] as string[],
@@ -81,9 +119,10 @@ export default function AdopterDashboard() {
   // Transform DB data to match expected format
   const transformedAdopter: any = {
     id: adopter.id,
-    name: user?.email || '',
-    email: user?.email || '',
-    location: adopter.city || '',
+    name: adopter.profiles?.full_name || user?.email || "Usuário",
+    email: adopter.profiles?.email || user?.email || "",
+    avatar: adopter.profiles?.avatar_url || "",
+    location: adopter.profiles?.city || "",
     createdAt: adopter.created_at,
     homeType: adopter.home_type,
     spaceM2: adopter.space_m2,
@@ -106,13 +145,24 @@ export default function AdopterDashboard() {
 
   const matches = pets
     .filter((pet: any) => {
-      const city = pet.institutions?.city || '';
+      const city = pet.institutions?.city || "";
       const petAge = pet.age_years || 0;
-      if (filters.city && !city.toLowerCase().includes(filters.city.toLowerCase())) return false;
-      if (filters.breed && pet.breed && !pet.breed.toLowerCase().includes(filters.breed.toLowerCase())) return false;
+      if (
+        filters.city &&
+        !city.toLowerCase().includes(filters.city.toLowerCase())
+      )
+        return false;
+      if (
+        filters.breed &&
+        pet.breed &&
+        !pet.breed.toLowerCase().includes(filters.breed.toLowerCase())
+      )
+        return false;
       if (petAge < filters.minAge || petAge > filters.maxAge) return false;
-      if (filters.size.length > 0 && !filters.size.includes(pet.size)) return false;
-      if (filters.energy.length > 0 && !filters.energy.includes(pet.energy)) return false;
+      if (filters.size.length > 0 && !filters.size.includes(pet.size))
+        return false;
+      if (filters.energy.length > 0 && !filters.energy.includes(pet.energy))
+        return false;
       return true;
     })
     .map((pet: any) => {
@@ -126,10 +176,10 @@ export default function AdopterDashboard() {
         temperament: pet.temperament,
         breed: pet.breed,
         description: pet.description,
-        city: pet.institutions?.city || '',
+        city: pet.institutions?.city || "",
         photos: pet.photos || [],
         institutionId: pet.institution_id,
-        institutionName: pet.institutions?.name || '',
+        institutionName: pet.institutions?.name || "",
         castrated: pet.neutered,
         vaccinated: pet.vaccinated,
         specialNeeds: pet.special_needs,
@@ -148,31 +198,36 @@ export default function AdopterDashboard() {
 
   const toggleFavorite = (petId: string) => {
     setFavorites((prev) =>
-      prev.includes(petId) ? prev.filter((id) => id !== petId) : [...prev, petId]
+      prev.includes(petId)
+        ? prev.filter((id) => id !== petId)
+        : [...prev, petId]
     );
   };
 
   const handleMarkAsRead = (id: string) => {
-    const notification = notifications.find(n => n.id === id);
-    
+    const notification = notifications.find((n) => n.id === id);
+
     markAsRead(id);
 
     // Se for uma notificação de perguntas adicionais, abrir o modal
-    if (notification?.type === 'additional_info_response' && notification.related_id) {
+    if (
+      notification?.type === "additional_info_response" &&
+      notification.related_id
+    ) {
       setSelectedPetForQuestions(notification.petId);
       setQuestionsModalOpen(true);
     }
   };
 
   const handleQuestionsSubmit = (answers: Record<string, string>) => {
-    console.log('Respostas enviadas:', answers);
+    console.log("Respostas enviadas:", answers);
     // Aqui você enviaria para o backend
   };
 
   const getPetNameById = (petId: string) => {
-    const allPets = matches.map(m => m.pet);
-    const pet = allPets.find(p => p.id === petId);
-    return pet?.name || 'Pet';
+    const allPets = matches.map((m) => m.pet);
+    const pet = allPets.find((p) => p.id === petId);
+    return pet?.name || "Pet";
   };
 
   return (
@@ -183,19 +238,21 @@ export default function AdopterDashboard() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
               <Avatar className="h-12 w-12">
-                <AvatarImage src={adopter.avatar} />
+                <AvatarImage src={transformedAdopter.avatar} />
                 <AvatarFallback className="bg-primary text-primary-foreground">
                   <Heart className="h-6 w-6" />
                 </AvatarFallback>
               </Avatar>
               <div>
                 <h1 className="text-2xl font-bold">Adota Match</h1>
-                <p className="text-sm text-muted-foreground">Bem-vindo, {adopter.name}</p>
+                <p className="text-sm text-muted-foreground">
+                  Bem-vindo, {transformedAdopter.name}
+                </p>
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <NotificationsDropdown 
-                notifications={notifications} 
+              <NotificationsDropdown
+                notifications={notifications}
                 onMarkAsRead={handleMarkAsRead}
               />
               <Button variant="outline" asChild>
@@ -218,14 +275,21 @@ export default function AdopterDashboard() {
               <CardContent className="space-y-6">
                 <div className="flex items-center gap-4">
                   <Avatar className="h-16 w-16">
-                    <AvatarImage src={adopter.avatar} />
+                    <AvatarImage src={transformedAdopter.avatar} />
                     <AvatarFallback className="text-lg bg-primary text-primary-foreground">
-                      {adopter.name[0]}
+                      {transformedAdopter.name &&
+                      transformedAdopter.name.length > 0
+                        ? transformedAdopter.name[0].toUpperCase()
+                        : "U"}
                     </AvatarFallback>
                   </Avatar>
                   <div>
-                    <div className="font-semibold">{adopter.name}</div>
-                    <div className="text-sm text-muted-foreground">{adopter.email}</div>
+                    <div className="font-semibold">
+                      {transformedAdopter.name}
+                    </div>
+                    <div className="text-sm text-muted-foreground">
+                      {transformedAdopter.email}
+                    </div>
                   </div>
                 </div>
 
@@ -234,19 +298,28 @@ export default function AdopterDashboard() {
                 <div className="space-y-4">
                   <div className="flex items-center gap-3 text-sm">
                     <MapPin className="h-4 w-4 text-muted-foreground" />
-                    <span>{adopter.location}</span>
+                    <span>{transformedAdopter.location}</span>
                   </div>
                   <div className="flex items-center gap-3 text-sm">
                     <Clock className="h-4 w-4 text-muted-foreground" />
-                    <span>{adopter.hoursAwayPerDay}h fora de casa/dia</span>
+                    <span>
+                      {transformedAdopter.hoursAwayPerDay}h fora de casa/dia
+                    </span>
                   </div>
                   <div className="flex items-center gap-3 text-sm">
                     <TrendingUp className="h-4 w-4 text-muted-foreground" />
-                    <span>{adopter.spaceM2}m² • {adopter.homeType}</span>
+                    <span>
+                      {transformedAdopter.spaceM2}m² •{" "}
+                      {transformedAdopter.homeType}
+                    </span>
                   </div>
                   <div className="flex items-center gap-3 text-sm">
                     <Home className="h-4 w-4 text-muted-foreground" />
-                    <span>{adopter.hasYard ? 'Com quintal' : 'Sem quintal'}</span>
+                    <span>
+                      {transformedAdopter.hasYard
+                        ? "Com quintal"
+                        : "Sem quintal"}
+                    </span>
                   </div>
                 </div>
 
@@ -256,28 +329,50 @@ export default function AdopterDashboard() {
                   <h4 className="font-semibold mb-3">Preferências</h4>
                   <div className="space-y-2">
                     <div>
-                      <div className="text-xs text-muted-foreground mb-1">Porte</div>
+                      <div className="text-xs text-muted-foreground mb-1">
+                        Porte
+                      </div>
                       <div className="flex gap-2 flex-wrap">
-                        {adopter.preferences.size.map((size) => (
-                          <Badge key={size} variant="secondary" className="capitalize">
-                            {size}
-                          </Badge>
-                        ))}
+                        {transformedAdopter.preferences.size.length > 0 ? (
+                          transformedAdopter.preferences.size.map((size) => (
+                            <Badge
+                              key={size}
+                              variant="secondary"
+                              className="capitalize"
+                            >
+                              {size}
+                            </Badge>
+                          ))
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            Nenhuma preferência definida
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-muted-foreground mb-1">Energia</div>
+                      <div className="text-xs text-muted-foreground mb-1">
+                        Energia
+                      </div>
                       <div className="flex gap-2 flex-wrap">
-                        {adopter.preferences.energy.map((energy) => (
-                          <Badge key={energy} variant="secondary" className="capitalize">
+                        {transformedAdopter.preferences.energy.map((energy) => (
+                          <Badge
+                            key={energy}
+                            variant="secondary"
+                            className="capitalize"
+                          >
                             {energy}
                           </Badge>
                         ))}
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-muted-foreground mb-1">Experiência</div>
-                      <Badge variant="outline" className="capitalize">{adopter.experienceLevel}</Badge>
+                      <div className="text-xs text-muted-foreground mb-1">
+                        Experiência
+                      </div>
+                      <Badge variant="outline" className="capitalize">
+                        {transformedAdopter.experienceLevel}
+                      </Badge>
                     </div>
                   </div>
                 </div>
@@ -293,14 +388,15 @@ export default function AdopterDashboard() {
                     <DialogHeader>
                       <DialogTitle>Editar Perfil</DialogTitle>
                       <DialogDescription>
-                        Atualize suas informações e preferências para melhorar seus matches
+                        Atualize suas informações e preferências para melhorar
+                        seus matches
                       </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-6 py-4">
                       <div>
                         <Label className="mb-3 block">Foto de Perfil</Label>
-                        <ImageUpload 
-                          images={adopterAvatar} 
+                        <ImageUpload
+                          images={adopterAvatar}
                           onChange={setAdopterAvatar}
                           maxImages={1}
                         />
@@ -309,23 +405,33 @@ export default function AdopterDashboard() {
                       <div className="grid grid-cols-2 gap-4">
                         <div>
                           <Label htmlFor="name">Nome</Label>
-                          <Input id="name" defaultValue={adopter.name} />
+                          <Input
+                            id="name"
+                            defaultValue={transformedAdopter.name}
+                          />
                         </div>
                         <div>
                           <Label htmlFor="email">Email</Label>
-                          <Input id="email" type="email" defaultValue={adopter.email} />
+                          <Input
+                            id="email"
+                            type="email"
+                            defaultValue={transformedAdopter.email}
+                          />
                         </div>
                         <div>
                           <Label htmlFor="phone">Telefone</Label>
-                          <MaskedInput 
-                            id="phone" 
+                          <MaskedInput
+                            id="phone"
                             mask="phone"
-                            defaultValue={adopter.phone}
+                            defaultValue={adopter.profiles?.phone || ""}
                           />
                         </div>
                         <div>
                           <Label htmlFor="location">Localização</Label>
-                          <Input id="location" defaultValue={adopter.location} />
+                          <Input
+                            id="location"
+                            defaultValue={transformedAdopter.location}
+                          />
                         </div>
                       </div>
 
@@ -336,12 +442,14 @@ export default function AdopterDashboard() {
                         <div className="grid grid-cols-2 gap-4">
                           <div>
                             <Label htmlFor="homeType">Tipo de Moradia</Label>
-                            <Select defaultValue={adopter.homeType}>
+                            <Select defaultValue={transformedAdopter.homeType}>
                               <SelectTrigger id="homeType">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="apartamento">Apartamento</SelectItem>
+                                <SelectItem value="apartamento">
+                                  Apartamento
+                                </SelectItem>
                                 <SelectItem value="casa">Casa</SelectItem>
                                 <SelectItem value="sitio">Sítio</SelectItem>
                               </SelectContent>
@@ -349,36 +457,61 @@ export default function AdopterDashboard() {
                           </div>
                           <div>
                             <Label htmlFor="spaceM2">Espaço (m²)</Label>
-                            <Input id="spaceM2" type="number" defaultValue={adopter.spaceM2} />
+                            <Input
+                              id="spaceM2"
+                              type="number"
+                              defaultValue={transformedAdopter.spaceM2}
+                            />
                           </div>
                         </div>
-                        
+
                         <div className="flex items-center space-x-2">
-                          <Checkbox id="hasYard" defaultChecked={adopter.hasYard} />
+                          <Checkbox
+                            id="hasYard"
+                            defaultChecked={transformedAdopter.hasYard}
+                          />
                           <Label htmlFor="hasYard">Tem quintal</Label>
                         </div>
                       </div>
 
                       <div>
-                        <Label htmlFor="hoursAwayPerDay">Horas fora de casa por dia</Label>
-                        <Input id="hoursAwayPerDay" type="number" min="0" max="24" defaultValue={adopter.hoursAwayPerDay} />
+                        <Label htmlFor="hoursAwayPerDay">
+                          Horas fora de casa por dia
+                        </Label>
+                        <Input
+                          id="hoursAwayPerDay"
+                          type="number"
+                          min="0"
+                          max="24"
+                          defaultValue={transformedAdopter.hoursAwayPerDay}
+                        />
                       </div>
 
                       <div>
                         <Label htmlFor="budget">Orçamento mensal (R$)</Label>
-                        <Input id="budget" type="number" defaultValue={adopter.budget} />
+                        <Input
+                          id="budget"
+                          type="number"
+                          defaultValue={transformedAdopter.budget}
+                        />
                       </div>
 
                       <div>
-                        <Label htmlFor="experienceLevel">Nível de Experiência</Label>
-                        <Select defaultValue={adopter.experienceLevel}>
+                        <Label htmlFor="experienceLevel">
+                          Nível de Experiência
+                        </Label>
+                        <Select
+                          defaultValue={transformedAdopter.experienceLevel}
+                        >
                           <SelectTrigger id="experienceLevel">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="nenhuma">Nenhuma</SelectItem>
                             <SelectItem value="basica">Básica</SelectItem>
-                            <SelectItem value="intermediaria">Intermediária</SelectItem>
+                            <SelectItem value="intermediaria">
+                              Intermediária
+                            </SelectItem>
                             <SelectItem value="avancada">Avançada</SelectItem>
                           </SelectContent>
                         </Select>
@@ -386,56 +519,82 @@ export default function AdopterDashboard() {
 
                       <div>
                         <Label htmlFor="lifestyle">Estilo de Vida</Label>
-                        <Select defaultValue={adopter.lifestyle}>
+                        <Select defaultValue={transformedAdopter.lifestyle}>
                           <SelectTrigger id="lifestyle">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="sedentario">Sedentário</SelectItem>
+                            <SelectItem value="sedentario">
+                              Sedentário
+                            </SelectItem>
                             <SelectItem value="moderado">Moderado</SelectItem>
                             <SelectItem value="ativo">Ativo</SelectItem>
-                            <SelectItem value="muito-ativo">Muito Ativo</SelectItem>
+                            <SelectItem value="muito-ativo">
+                              Muito Ativo
+                            </SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
 
                       <div className="grid grid-cols-2 gap-4">
                         <div className="flex items-center space-x-2">
-                          <Checkbox id="hasKids" defaultChecked={adopter.hasKids} />
+                          <Checkbox
+                            id="hasKids"
+                            defaultChecked={transformedAdopter.hasKids}
+                          />
                           <Label htmlFor="hasKids">Tem crianças</Label>
                         </div>
                         <div className="flex items-center space-x-2">
-                          <Checkbox id="hasElderly" defaultChecked={adopter.hasElderly} />
+                          <Checkbox
+                            id="hasElderly"
+                            defaultChecked={transformedAdopter.hasElderly}
+                          />
                           <Label htmlFor="hasElderly">Tem idosos</Label>
                         </div>
                         <div className="flex items-center space-x-2">
-                          <Checkbox id="hasOtherPets" defaultChecked={adopter.hasOtherPets} />
+                          <Checkbox
+                            id="hasOtherPets"
+                            defaultChecked={transformedAdopter.hasOtherPets}
+                          />
                           <Label htmlFor="hasOtherPets">Tem outros pets</Label>
                         </div>
                         <div className="flex items-center space-x-2">
-                          <Checkbox id="allergies" defaultChecked={adopter.allergies} />
+                          <Checkbox
+                            id="allergies"
+                            defaultChecked={transformedAdopter.allergies}
+                          />
                           <Label htmlFor="allergies">Alergias</Label>
                         </div>
                       </div>
 
-                      {adopter.hasKids && (
+                      {transformedAdopter.hasKids && (
                         <div>
                           <Label htmlFor="kidsAges">Idades das Crianças</Label>
-                          <Input id="kidsAges" defaultValue={adopter.kidsAges} placeholder="Ex: 5, 8, 12" />
+                          <Input
+                            id="kidsAges"
+                            defaultValue={adopter.kidsAges}
+                            placeholder="Ex: 5, 8, 12"
+                          />
                         </div>
                       )}
 
                       {adopter.hasOtherPets && (
                         <div>
-                          <Label htmlFor="otherPetsDescription">Descrição dos Outros Pets</Label>
-                          <Input id="otherPetsDescription" defaultValue={adopter.otherPetsDescription} placeholder="Ex: 1 cachorro pequeno, 2 gatos" />
+                          <Label htmlFor="otherPetsDescription">
+                            Descrição dos Outros Pets
+                          </Label>
+                          <Input
+                            id="otherPetsDescription"
+                            defaultValue={adopter.otherPetsDescription}
+                            placeholder="Ex: 1 cachorro pequeno, 2 gatos"
+                          />
                         </div>
                       )}
 
-                      <Button 
-                        className="w-full" 
+                      <Button
+                        className="w-full"
                         onClick={() => {
-                          toast.success('Perfil atualizado com sucesso!');
+                          toast.success("Perfil atualizado com sucesso!");
                           setEditDialogOpen(false);
                         }}
                       >
@@ -454,7 +613,9 @@ export default function AdopterDashboard() {
             <Card>
               <CardHeader>
                 <CardTitle>Minhas Candidaturas</CardTitle>
-                <CardDescription>Acompanhe o status das suas solicitações</CardDescription>
+                <CardDescription>
+                  Acompanhe o status das suas solicitações
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 {applications.length > 0 ? (
@@ -462,7 +623,7 @@ export default function AdopterDashboard() {
                     {applications.map((app: any) => {
                       const pet = app.pets;
                       const institution = pet?.institutions;
-                      
+
                       return (
                         <div
                           key={app.id}
@@ -483,20 +644,24 @@ export default function AdopterDashboard() {
                             </div>
                           </div>
                           <div className="flex items-center gap-3">
-                            <CompatibilityBadge score={app.compatibility_score || 0} />
+                            <CompatibilityBadge
+                              score={app.compatibility_score || 0}
+                            />
                             <Badge
                               variant={
-                                app.status === 'approved'
-                                  ? 'default'
-                                  : app.status === 'rejected'
-                                  ? 'destructive'
-                                  : app.status === 'more-info-requested'
-                                  ? 'secondary'
-                                  : 'secondary'
+                                app.status === "approved"
+                                  ? "default"
+                                  : app.status === "rejected"
+                                  ? "destructive"
+                                  : app.status === "more-info-requested"
+                                  ? "secondary"
+                                  : "secondary"
                               }
                               className="capitalize"
                             >
-                              {app.status === 'more-info-requested' ? 'Mais Info Solicitada' : app.status}
+                              {app.status === "more-info-requested"
+                                ? "Mais Info Solicitada"
+                                : app.status}
                             </Badge>
                           </div>
                         </div>
@@ -520,7 +685,8 @@ export default function AdopterDashboard() {
                   <div>
                     <CardTitle>Pets Compatíveis</CardTitle>
                     <CardDescription>
-                      Pets que combinam com seu perfil ordenados por compatibilidade
+                      Pets que combinam com seu perfil ordenados por
+                      compatibilidade
                     </CardDescription>
                   </div>
                   <Dialog>
@@ -544,7 +710,9 @@ export default function AdopterDashboard() {
                             id="filter-city"
                             placeholder="Ex: São Paulo"
                             value={filters.city}
-                            onChange={(e) => setFilters({ ...filters, city: e.target.value })}
+                            onChange={(e) =>
+                              setFilters({ ...filters, city: e.target.value })
+                            }
                           />
                         </div>
 
@@ -554,12 +722,16 @@ export default function AdopterDashboard() {
                             id="filter-breed"
                             placeholder="Ex: Labrador"
                             value={filters.breed}
-                            onChange={(e) => setFilters({ ...filters, breed: e.target.value })}
+                            onChange={(e) =>
+                              setFilters({ ...filters, breed: e.target.value })
+                            }
                           />
                         </div>
 
                         <div>
-                          <Label>Idade (anos): {filters.minAge} - {filters.maxAge}</Label>
+                          <Label>
+                            Idade (anos): {filters.minAge} - {filters.maxAge}
+                          </Label>
                           <div className="pt-2 space-y-2">
                             <div className="flex gap-4">
                               <Input
@@ -567,7 +739,12 @@ export default function AdopterDashboard() {
                                 min="0"
                                 max="20"
                                 value={filters.minAge}
-                                onChange={(e) => setFilters({ ...filters, minAge: Number(e.target.value) })}
+                                onChange={(e) =>
+                                  setFilters({
+                                    ...filters,
+                                    minAge: Number(e.target.value),
+                                  })
+                                }
                                 className="w-20"
                               />
                               <span className="text-muted-foreground">até</span>
@@ -576,7 +753,12 @@ export default function AdopterDashboard() {
                                 min="0"
                                 max="20"
                                 value={filters.maxAge}
-                                onChange={(e) => setFilters({ ...filters, maxAge: Number(e.target.value) })}
+                                onChange={(e) =>
+                                  setFilters({
+                                    ...filters,
+                                    maxAge: Number(e.target.value),
+                                  })
+                                }
                                 className="w-20"
                               />
                             </div>
@@ -586,20 +768,34 @@ export default function AdopterDashboard() {
                         <div>
                           <Label className="mb-3 block">Porte</Label>
                           <div className="space-y-2">
-                            {['pequeno', 'medio', 'grande'].map((size) => (
-                              <div key={size} className="flex items-center space-x-2">
+                            {["pequeno", "medio", "grande"].map((size) => (
+                              <div
+                                key={size}
+                                className="flex items-center space-x-2"
+                              >
                                 <Checkbox
                                   id={`size-${size}`}
                                   checked={filters.size.includes(size)}
                                   onCheckedChange={(checked) => {
                                     if (checked) {
-                                      setFilters({ ...filters, size: [...filters.size, size] });
+                                      setFilters({
+                                        ...filters,
+                                        size: [...filters.size, size],
+                                      });
                                     } else {
-                                      setFilters({ ...filters, size: filters.size.filter(s => s !== size) });
+                                      setFilters({
+                                        ...filters,
+                                        size: filters.size.filter(
+                                          (s) => s !== size
+                                        ),
+                                      });
                                     }
                                   }}
                                 />
-                                <Label htmlFor={`size-${size}`} className="capitalize cursor-pointer">
+                                <Label
+                                  htmlFor={`size-${size}`}
+                                  className="capitalize cursor-pointer"
+                                >
                                   {size}
                                 </Label>
                               </div>
@@ -610,20 +806,34 @@ export default function AdopterDashboard() {
                         <div>
                           <Label className="mb-3 block">Energia</Label>
                           <div className="space-y-2">
-                            {['baixa', 'media', 'alta'].map((energy) => (
-                              <div key={energy} className="flex items-center space-x-2">
+                            {["baixa", "media", "alta"].map((energy) => (
+                              <div
+                                key={energy}
+                                className="flex items-center space-x-2"
+                              >
                                 <Checkbox
                                   id={`energy-${energy}`}
                                   checked={filters.energy.includes(energy)}
                                   onCheckedChange={(checked) => {
                                     if (checked) {
-                                      setFilters({ ...filters, energy: [...filters.energy, energy] });
+                                      setFilters({
+                                        ...filters,
+                                        energy: [...filters.energy, energy],
+                                      });
                                     } else {
-                                      setFilters({ ...filters, energy: filters.energy.filter(e => e !== energy) });
+                                      setFilters({
+                                        ...filters,
+                                        energy: filters.energy.filter(
+                                          (e) => e !== energy
+                                        ),
+                                      });
                                     }
                                   }}
                                 />
-                                <Label htmlFor={`energy-${energy}`} className="capitalize cursor-pointer">
+                                <Label
+                                  htmlFor={`energy-${energy}`}
+                                  className="capitalize cursor-pointer"
+                                >
                                   {energy}
                                 </Label>
                               </div>
@@ -665,9 +875,12 @@ export default function AdopterDashboard() {
                         <CardContent className="py-4">
                           <div className="flex items-start justify-between mb-3">
                             <div>
-                              <h3 className="font-semibold text-xl">{pet.name}</h3>
+                              <h3 className="font-semibold text-xl">
+                                {pet.name}
+                              </h3>
                               <p className="text-sm text-muted-foreground">
-                                {pet.age} {pet.age === 1 ? 'ano' : 'anos'} • {pet.breed || 'SRD'}
+                                {pet.age} {pet.age === 1 ? "ano" : "anos"} •{" "}
+                                {pet.breed || "SRD"}
                               </p>
                             </div>
                             <div className="flex items-center gap-2">
@@ -679,21 +892,33 @@ export default function AdopterDashboard() {
                               >
                                 <Heart
                                   className={`h-5 w-5 ${
-                                    favorites.includes(pet.id) ? 'fill-red-500 text-red-500' : ''
+                                    favorites.includes(pet.id)
+                                      ? "fill-red-500 text-red-500"
+                                      : ""
                                   }`}
                                 />
                               </Button>
                             </div>
                           </div>
 
-                          <p className="text-sm mb-4 line-clamp-2">{pet.description}</p>
+                          <p className="text-sm mb-4 line-clamp-2">
+                            {pet.description}
+                          </p>
 
                           <div className="flex flex-wrap gap-2 mb-4">
-                            <Badge variant="outline" className="capitalize">{pet.size}</Badge>
-                            <Badge variant="outline" className="capitalize">{pet.energy} energia</Badge>
-                            <Badge variant="outline" className="capitalize">{pet.temperament}</Badge>
-                            {pet.specialNeeds !== 'nenhuma' && (
-                              <Badge variant="secondary">{pet.specialNeeds}</Badge>
+                            <Badge variant="outline" className="capitalize">
+                              {pet.size}
+                            </Badge>
+                            <Badge variant="outline" className="capitalize">
+                              {pet.energy} energia
+                            </Badge>
+                            <Badge variant="outline" className="capitalize">
+                              {pet.temperament}
+                            </Badge>
+                            {pet.specialNeeds !== "nenhuma" && (
+                              <Badge variant="secondary">
+                                {pet.specialNeeds}
+                              </Badge>
                             )}
                           </div>
 
@@ -717,15 +942,21 @@ export default function AdopterDashboard() {
                           </div>
 
                           <div className="flex items-center gap-3 mb-4">
-                            {pet.goodWithKids && <Heart className="h-4 w-4 text-pink-500" />}
-                            {pet.goodWithOtherPets && <PawPrint className="h-4 w-4 text-blue-500" />}
-                            {pet.adaptableToApartment && <Home className="h-4 w-4 text-green-500" />}
+                            {pet.goodWithKids && (
+                              <Heart className="h-4 w-4 text-pink-500" />
+                            )}
+                            {pet.goodWithOtherPets && (
+                              <PawPrint className="h-4 w-4 text-blue-500" />
+                            )}
+                            {pet.adaptableToApartment && (
+                              <Home className="h-4 w-4 text-green-500" />
+                            )}
                           </div>
 
-                          <Button 
+                          <Button
                             className="w-full gap-2"
                             onClick={() => {
-                              toast.success('Candidatura enviada com sucesso!');
+                              toast.success("Candidatura enviada com sucesso!");
                             }}
                           >
                             <Heart className="h-4 w-4" />
