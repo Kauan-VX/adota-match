@@ -17,7 +17,7 @@ export function useApplications(type: 'adopter' | 'institution') {
           .from('adopters')
           .select('id')
           .eq('user_id', user.id)
-          .single();
+          .maybeSingle();
 
         if (!adopterData) {
           setLoading(false);
@@ -47,7 +47,7 @@ export function useApplications(type: 'adopter' | 'institution') {
           .from('institutions')
           .select('id')
           .eq('user_id', user.id)
-          .single();
+          .maybeSingle();
 
         if (!institutionData) {
           setLoading(false);

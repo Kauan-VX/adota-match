@@ -15,7 +15,7 @@ export function useInstitutionData() {
         .from('institutions')
         .select('*')
         .eq('user_id', user.id)
-        .single();
+        .maybeSingle();
 
       if (!error && data) {
         setInstitution(data);

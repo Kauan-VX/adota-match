@@ -15,7 +15,7 @@ export function useAdopterData() {
         .from('adopters')
         .select('*')
         .eq('user_id', user.id)
-        .single();
+        .maybeSingle();
 
       if (!error && data) {
         setAdopter(data);

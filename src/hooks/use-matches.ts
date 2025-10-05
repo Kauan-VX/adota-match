@@ -16,7 +16,7 @@ export function useMatches() {
         .from('adopters')
         .select('id')
         .eq('user_id', user.id)
-        .single();
+        .maybeSingle();
 
       if (!adopterData) {
         setLoading(false);
