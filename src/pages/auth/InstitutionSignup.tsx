@@ -63,11 +63,12 @@ export default function InstitutionSignup() {
     console.log('InstitutionSignup - Iniciando cadastro...');
     
     // Create auth user
-    const { error: signUpError } = await signUp(data.email, data.password, {
+    const { data: signUpData, error: signUpError } = await signUp(data.email, data.password, {
       full_name: data.name,
       phone: data.phone,
     });
 
+    console.log('InstitutionSignup - SignUp Data:', signUpData);
     console.log('InstitutionSignup - SignUp Error:', signUpError);
 
     if (signUpError) {
@@ -79,21 +80,23 @@ export default function InstitutionSignup() {
       return;
     }
 
-    // Wait a bit for the session to be established
-    await new Promise(resolve => setTimeout(resolve, 1000));
-
-    // Get the created user
-    const { data: { user }, error: getUserError } = await supabase.auth.getUser();
-    
-    console.log('InstitutionSignup - User:', user);
-    console.log('InstitutionSignup - GetUser Error:', getUserError);
-    
-    // If no user, email confirmation is required
-    if (!user) {
-      console.log('InstitutionSignup - Nenhum usuário retornado, confirmação de email necessária');
+    // Check if email confirmation is required
+    if (!signUpData?.session) {
+      console.log('InstitutionSignup - Confirmação de email necessária (sem sessão)');
       toast.success('Cadastro realizado! Verifique seu email para confirmar a conta.');
       setIsLoading(false);
       navigate('/auth/login');
+      return;
+    }
+
+    // Session exists, get the user
+    const user = signUpData.user;
+    console.log('InstitutionSignup - User criado com sessão:', user);
+    
+    if (!user) {
+      console.error('InstitutionSignup - Erro: dados de signup sem usuário');
+      toast.error('Erro ao criar conta');
+      setIsLoading(false);
       return;
     }
 
