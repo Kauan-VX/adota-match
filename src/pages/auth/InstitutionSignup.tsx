@@ -60,13 +60,18 @@ export default function InstitutionSignup() {
   const onSubmit = async (data: InstitutionSignupInput) => {
     setIsLoading(true);
     
+    console.log('InstitutionSignup - Iniciando cadastro...');
+    
     // Create auth user
     const { error: signUpError } = await signUp(data.email, data.password, {
       full_name: data.name,
       phone: data.phone,
     });
 
+    console.log('InstitutionSignup - SignUp Error:', signUpError);
+
     if (signUpError) {
+      console.error('InstitutionSignup - Erro no signup:', signUpError);
       toast.error(signUpError.message === 'User already registered' 
         ? 'Email já cadastrado' 
         : 'Erro ao criar conta');
@@ -74,11 +79,18 @@ export default function InstitutionSignup() {
       return;
     }
 
+    // Wait a bit for the session to be established
+    await new Promise(resolve => setTimeout(resolve, 1000));
+
     // Get the created user
-    const { data: { user } } = await supabase.auth.getUser();
+    const { data: { user }, error: getUserError } = await supabase.auth.getUser();
+    
+    console.log('InstitutionSignup - User:', user);
+    console.log('InstitutionSignup - GetUser Error:', getUserError);
     
     // If no user, email confirmation is required
     if (!user) {
+      console.log('InstitutionSignup - Nenhum usuário retornado, confirmação de email necessária');
       toast.success('Cadastro realizado! Verifique seu email para confirmar a conta.');
       setIsLoading(false);
       navigate('/auth/login');
@@ -86,6 +98,7 @@ export default function InstitutionSignup() {
     }
 
     // Create or update profile
+    console.log('InstitutionSignup - Criando profile para user:', user.id);
     const { error: profileError } = await supabase
       .from('profiles')
       .upsert({
@@ -104,13 +117,17 @@ export default function InstitutionSignup() {
         onConflict: 'user_id'
       });
 
+    console.log('InstitutionSignup - Profile Error:', profileError);
+
     if (profileError) {
-      toast.error('Erro ao criar perfil');
+      console.error('InstitutionSignup - Erro ao criar perfil:', profileError);
+      toast.error('Erro ao criar perfil: ' + profileError.message);
       setIsLoading(false);
       return;
     }
 
     // Create institution
+    console.log('InstitutionSignup - Criando institution para user:', user.id);
     const fullAddress = `${data.street}, ${data.number}${data.complement ? ', ' + data.complement : ''} - ${data.neighborhood}`;
     
     const { error: institutionError } = await supabase
@@ -132,8 +149,11 @@ export default function InstitutionSignup() {
         policies: data.policies || null,
       });
 
+    console.log('InstitutionSignup - Institution Error:', institutionError);
+
     if (institutionError) {
-      toast.error('Erro ao criar instituição');
+      console.error('InstitutionSignup - Erro ao criar instituição:', institutionError);
+      toast.error('Erro ao criar instituição: ' + institutionError.message);
       setIsLoading(false);
       return;
     }
