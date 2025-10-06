@@ -1,19 +1,36 @@
-import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { Link, useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { MaskedInput } from '@/components/ui/masked-input';
-import { adopterSignupSchema, type AdopterSignupInput } from '@/lib/validation/schemas';
-import { Heart, ArrowLeft, Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
-import { useCep } from '@/hooks/use-cep';
-import { useAuth } from '@/hooks/use-auth';
-import { supabase } from '@/integrations/supabase/client';
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Link, useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { MaskedInput } from "@/components/ui/masked-input";
+import {
+  adopterSignupSchema,
+  type AdopterSignupInput,
+} from "@/lib/validation/schemas";
+import { Heart, ArrowLeft, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { useCep } from "@/hooks/use-cep";
+import { useAuth } from "@/hooks/use-auth";
+import { supabase } from "@/integrations/supabase/client";
 
 export default function AdopterSignup() {
   const navigate = useNavigate();
@@ -24,39 +41,39 @@ export default function AdopterSignup() {
   const form = useForm<AdopterSignupInput>({
     resolver: zodResolver(adopterSignupSchema),
     defaultValues: {
-      name: '',
-      email: '',
-      phone: '',
-      cep: '',
-      street: '',
-      number: '',
-      complement: '',
-      neighborhood: '',
-      city: '',
-      state: '',
-      password: '',
-      confirmPassword: '',
+      name: "",
+      email: "",
+      phone: "",
+      cep: "",
+      street: "",
+      number: "",
+      complement: "",
+      neighborhood: "",
+      city: "",
+      state: "",
+      password: "",
+      confirmPassword: "",
       acceptTerms: false,
     },
   });
 
   const handleCepBlur = async () => {
-    const cep = form.getValues('cep');
+    const cep = form.getValues("cep");
     if (cep && cep.length === 9) {
       const data = await fetchCep(cep);
       if (data) {
-        form.setValue('street', data.logradouro);
-        form.setValue('neighborhood', data.bairro);
-        form.setValue('city', data.localidade);
-        form.setValue('state', data.uf);
-        form.setValue('complement', data.complemento);
+        form.setValue("street", data.logradouro);
+        form.setValue("neighborhood", data.bairro);
+        form.setValue("city", data.localidade);
+        form.setValue("state", data.uf);
+        form.setValue("complement", data.complemento);
       }
     }
   };
 
   const onSubmit = async (data: AdopterSignupInput) => {
     setIsLoading(true);
-    
+
     // Create auth user
     const { error: signUpError } = await signUp(data.email, data.password, {
       full_name: data.name,
@@ -64,28 +81,33 @@ export default function AdopterSignup() {
     });
 
     if (signUpError) {
-      toast.error(signUpError.message === 'User already registered' 
-        ? 'Email já cadastrado' 
-        : 'Erro ao criar conta');
+      toast.error(
+        signUpError.message === "User already registered"
+          ? "Email já cadastrado"
+          : "Erro ao criar conta"
+      );
       setIsLoading(false);
       return;
     }
 
     // Get the created user
-    const { data: { user } } = await supabase.auth.getUser();
-    
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
     // If no user, email confirmation is required
     if (!user) {
-      toast.success('Cadastro realizado! Verifique seu email para confirmar a conta.');
+      toast.success(
+        "Cadastro realizado! Verifique seu email para confirmar a conta."
+      );
       setIsLoading(false);
-      navigate('/auth/login');
+      navigate("/auth/login");
       return;
     }
 
     // Create or update profile with address
-    const { error: profileError } = await supabase
-      .from('profiles')
-      .upsert({
+    const { error: profileError } = await supabase.from("profiles").upsert(
+      {
         user_id: user.id,
         full_name: data.name,
         email: data.email,
@@ -97,19 +119,34 @@ export default function AdopterSignup() {
         neighborhood: data.neighborhood,
         city: data.city,
         state: data.state,
-      }, {
-        onConflict: 'user_id'
-      });
+      },
+      {
+        onConflict: "user_id",
+      }
+    );
 
     if (profileError) {
-      toast.error('Erro ao criar perfil');
+      toast.error("Erro ao criar perfil");
       setIsLoading(false);
       return;
     }
 
-    toast.success('Cadastro realizado! Complete seu perfil.');
+    // Create user role
+    const { error: roleError } = await supabase.from("user_roles").insert({
+      user_id: user.id,
+      role: "adopter",
+    });
+
+    if (roleError) {
+      console.error("Erro ao criar role de adotante:", roleError);
+      toast.error("Erro ao criar permissões do usuário. Tente novamente.");
+      setIsLoading(false);
+      return;
+    }
+
+    toast.success("Cadastro realizado! Complete seu perfil.");
     setIsLoading(false);
-    navigate('/auth/adopter-onboarding');
+    navigate("/auth/adopter-onboarding");
   };
 
   return (
@@ -137,7 +174,10 @@ export default function AdopterSignup() {
 
           <CardContent>
             <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <form
+                onSubmit={form.handleSubmit(onSubmit)}
+                className="space-y-4"
+              >
                 <FormField
                   control={form.control}
                   name="name"
@@ -159,7 +199,11 @@ export default function AdopterSignup() {
                     <FormItem>
                       <FormLabel>Email</FormLabel>
                       <FormControl>
-                        <Input type="email" placeholder="seu@email.com" {...field} />
+                        <Input
+                          type="email"
+                          placeholder="seu@email.com"
+                          {...field}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -173,7 +217,11 @@ export default function AdopterSignup() {
                     <FormItem>
                       <FormLabel>Telefone (opcional)</FormLabel>
                       <FormControl>
-                        <MaskedInput mask="phone" placeholder="(XX) XXXXX-XXXX" {...field} />
+                        <MaskedInput
+                          mask="phone"
+                          placeholder="(XX) XXXXX-XXXX"
+                          {...field}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -188,9 +236,9 @@ export default function AdopterSignup() {
                       <FormLabel>CEP</FormLabel>
                       <FormControl>
                         <div className="relative">
-                          <MaskedInput 
-                            mask="cep" 
-                            placeholder="XXXXX-XXX" 
+                          <MaskedInput
+                            mask="cep"
+                            placeholder="XXXXX-XXX"
                             {...field}
                             onBlur={handleCepBlur}
                           />
@@ -301,7 +349,11 @@ export default function AdopterSignup() {
                     <FormItem>
                       <FormLabel>Senha</FormLabel>
                       <FormControl>
-                        <Input type="password" placeholder="••••••••" {...field} />
+                        <Input
+                          type="password"
+                          placeholder="••••••••"
+                          {...field}
+                        />
                       </FormControl>
                       <FormDescription>
                         Mínimo 8 caracteres com letras e números
@@ -318,7 +370,11 @@ export default function AdopterSignup() {
                     <FormItem>
                       <FormLabel>Confirmar Senha</FormLabel>
                       <FormControl>
-                        <Input type="password" placeholder="••••••••" {...field} />
+                        <Input
+                          type="password"
+                          placeholder="••••••••"
+                          {...field}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -338,7 +394,7 @@ export default function AdopterSignup() {
                       </FormControl>
                       <div className="space-y-1 leading-none">
                         <FormLabel>
-                          Aceito os{' '}
+                          Aceito os{" "}
                           <a href="#" className="text-primary hover:underline">
                             termos e condições
                           </a>
@@ -350,20 +406,23 @@ export default function AdopterSignup() {
                 />
 
                 <Button type="submit" className="w-full" disabled={isLoading}>
-                  {isLoading ? 'Cadastrando...' : 'Criar Conta'}
+                  {isLoading ? "Cadastrando..." : "Criar Conta"}
                 </Button>
               </form>
             </Form>
 
             <div className="mt-4 text-center text-sm">
-              Já tem uma conta?{' '}
+              Já tem uma conta?{" "}
               <Link to="/auth/login" className="text-primary hover:underline">
                 Entrar
               </Link>
             </div>
-            
+
             <div className="mt-2 text-center text-sm">
-              <Link to="/auth/institution-signup" className="text-primary hover:underline">
+              <Link
+                to="/auth/institution-signup"
+                className="text-primary hover:underline"
+              >
                 Cadastrar como Instituição
               </Link>
             </div>

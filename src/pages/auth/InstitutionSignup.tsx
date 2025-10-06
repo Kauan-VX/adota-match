@@ -1,20 +1,36 @@
-import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { Link, useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { MaskedInput } from '@/components/ui/masked-input';
-import { institutionSignupSchema, type InstitutionSignupInput } from '@/lib/validation/schemas';
-import { Building2, ArrowLeft, Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
-import { useCep } from '@/hooks/use-cep';
-import { useAuth } from '@/hooks/use-auth';
-import { supabase } from '@/integrations/supabase/client';
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Link, useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { MaskedInput } from "@/components/ui/masked-input";
+import {
+  institutionSignupSchema,
+  type InstitutionSignupInput,
+} from "@/lib/validation/schemas";
+import { Building2, ArrowLeft, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { useCep } from "@/hooks/use-cep";
+import { useAuth } from "@/hooks/use-auth";
+import { supabase } from "@/integrations/supabase/client";
 
 export default function InstitutionSignup() {
   const navigate = useNavigate();
@@ -25,97 +41,110 @@ export default function InstitutionSignup() {
   const form = useForm<InstitutionSignupInput>({
     resolver: zodResolver(institutionSignupSchema),
     defaultValues: {
-      name: '',
-      cnpj: '',
-      email: '',
-      phone: '',
-      cep: '',
-      street: '',
-      number: '',
-      complement: '',
-      neighborhood: '',
-      city: '',
-      state: '',
-      description: '',
-      policies: '',
-      password: '',
+      name: "",
+      cnpj: "",
+      email: "",
+      phone: "",
+      cep: "",
+      street: "",
+      number: "",
+      complement: "",
+      neighborhood: "",
+      city: "",
+      state: "",
+      description: "",
+      policies: "",
+      password: "",
       acceptTerms: false,
     },
   });
 
   const handleCepBlur = async () => {
-    const cep = form.getValues('cep');
+    const cep = form.getValues("cep");
     if (cep && cep.length === 9) {
       const data = await fetchCep(cep);
       if (data) {
-        form.setValue('street', data.logradouro);
-        form.setValue('neighborhood', data.bairro);
-        form.setValue('city', data.localidade);
-        form.setValue('state', data.uf);
-        form.setValue('complement', data.complemento);
+        form.setValue("street", data.logradouro);
+        form.setValue("neighborhood", data.bairro);
+        form.setValue("city", data.localidade);
+        form.setValue("state", data.uf);
+        form.setValue("complement", data.complemento);
       }
     }
   };
 
   const onSubmit = async (data: InstitutionSignupInput) => {
     setIsLoading(true);
-    
-    console.log('InstitutionSignup - Iniciando cadastro...');
-    
-    // Create auth user
-    const { data: signUpData, error: signUpError } = await signUp(data.email, data.password, {
-      full_name: data.name,
-      phone: data.phone,
-    });
 
-    console.log('InstitutionSignup - SignUp Data:', signUpData);
-    console.log('InstitutionSignup - SignUp Error:', signUpError);
+    console.log("InstitutionSignup - Iniciando cadastro...");
+
+    // Create auth user
+    const { data: signUpData, error: signUpError } = await signUp(
+      data.email,
+      data.password,
+      {
+        full_name: data.name,
+        phone: data.phone,
+      }
+    );
+
+    console.log("InstitutionSignup - SignUp Data:", signUpData);
+    console.log("InstitutionSignup - SignUp Error:", signUpError);
 
     if (signUpError) {
-      console.error('InstitutionSignup - Erro no signup:', signUpError);
-      toast.error(signUpError.message === 'User already registered' 
-        ? 'Email já cadastrado' 
-        : 'Erro ao criar conta');
+      console.error("InstitutionSignup - Erro no signup:", signUpError);
+      toast.error(
+        signUpError.message === "User already registered"
+          ? "Email já cadastrado"
+          : "Erro ao criar conta"
+      );
       setIsLoading(false);
       return;
     }
 
     // If no session, try to sign in to establish one
     if (!signUpData?.session && signUpData?.user) {
-      console.log('InstitutionSignup - Sem sessão, fazendo login automático...');
+      console.log(
+        "InstitutionSignup - Sem sessão, fazendo login automático..."
+      );
       const { error: signInError } = await signIn(data.email, data.password);
-      
+
       if (signInError) {
-        console.error('InstitutionSignup - Erro no login automático:', signInError);
-        toast.success('Cadastro realizado! Faça login para continuar.');
+        console.error(
+          "InstitutionSignup - Erro no login automático:",
+          signInError
+        );
+        toast.success("Cadastro realizado! Faça login para continuar.");
         setIsLoading(false);
-        navigate('/auth/login');
+        navigate("/auth/login");
         return;
       }
 
       // Wait for session to be established
-      await new Promise(resolve => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
 
     // Get the current session user
-    const { data: { user }, error: getUserError } = await supabase.auth.getUser();
-    
-    console.log('InstitutionSignup - User final:', user);
-    console.log('InstitutionSignup - GetUser Error:', getUserError);
-    
+    const {
+      data: { user },
+      error: getUserError,
+    } = await supabase.auth.getUser();
+
+    console.log("InstitutionSignup - User final:", user);
+    console.log("InstitutionSignup - GetUser Error:", getUserError);
+
     if (!user) {
-      console.error('InstitutionSignup - Erro: nenhum usuário autenticado');
-      toast.error('Erro ao autenticar. Faça login para continuar.');
+      console.error("InstitutionSignup - Erro: nenhum usuário autenticado");
+      toast.error("Erro ao autenticar. Faça login para continuar.");
       setIsLoading(false);
-      navigate('/auth/login');
+      navigate("/auth/login");
       return;
     }
 
     // Create or update profile
-    console.log('InstitutionSignup - Criando profile para user:', user.id);
-    const { error: profileError } = await supabase
-      .from('profiles')
-      .upsert({
+    console.log("InstitutionSignup - Criando profile para user:", user.id);
+    const { error: profileError } = await supabase.from("profiles").upsert(
+      {
         user_id: user.id,
         full_name: data.name,
         email: data.email,
@@ -127,25 +156,29 @@ export default function InstitutionSignup() {
         neighborhood: data.neighborhood,
         city: data.city,
         state: data.state,
-      }, {
-        onConflict: 'user_id'
-      });
+      },
+      {
+        onConflict: "user_id",
+      }
+    );
 
-    console.log('InstitutionSignup - Profile Error:', profileError);
+    console.log("InstitutionSignup - Profile Error:", profileError);
 
     if (profileError) {
-      console.error('InstitutionSignup - Erro ao criar perfil:', profileError);
-      toast.error('Erro ao criar perfil: ' + profileError.message);
+      console.error("InstitutionSignup - Erro ao criar perfil:", profileError);
+      toast.error("Erro ao criar perfil: " + profileError.message);
       setIsLoading(false);
       return;
     }
 
     // Create institution
-    console.log('InstitutionSignup - Criando institution para user:', user.id);
-    const fullAddress = `${data.street}, ${data.number}${data.complement ? ', ' + data.complement : ''} - ${data.neighborhood}`;
-    
+    console.log("InstitutionSignup - Criando institution para user:", user.id);
+    const fullAddress = `${data.street}, ${data.number}${
+      data.complement ? ", " + data.complement : ""
+    } - ${data.neighborhood}`;
+
     const { error: institutionError } = await supabase
-      .from('institutions')
+      .from("institutions")
       .insert({
         user_id: user.id,
         name: data.name,
@@ -163,80 +196,34 @@ export default function InstitutionSignup() {
         policies: data.policies || null,
       });
 
-    console.log('InstitutionSignup - Institution Error:', institutionError);
+    console.log("InstitutionSignup - Institution Error:", institutionError);
 
     if (institutionError) {
-      console.error('InstitutionSignup - Erro ao criar instituição:', institutionError);
-      toast.error('Erro ao criar instituição: ' + institutionError.message);
+      console.error(
+        "InstitutionSignup - Erro ao criar instituição:",
+        institutionError
+      );
+      toast.error("Erro ao criar instituição: " + institutionError.message);
       setIsLoading(false);
       return;
     }
 
-    // Check if user already has a role
-    const { data: existingRole, error: checkRoleError } = await supabase
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', user.id)
-      .maybeSingle();
+    // Create user role
+    const { error: roleError } = await supabase.from("user_roles").insert({
+      user_id: user.id,
+      role: "institution",
+    });
 
-    console.log('InstitutionSignup - User ID:', user.id);
-    console.log('InstitutionSignup - Existing Role:', existingRole);
-    console.log('InstitutionSignup - Check Role Error:', checkRoleError);
-
-    if (existingRole) {
-      // Update existing role to institution
-      const { error: roleError } = await supabase
-        .from('user_roles')
-        .update({ role: 'institution' })
-        .eq('user_id', user.id);
-
-      console.log('InstitutionSignup - Update Role Error:', roleError);
-
-      if (roleError) {
-        console.error('Erro ao atualizar role:', roleError);
-        toast.error('Erro ao atribuir permissão de instituição');
-        setIsLoading(false);
-        return;
-      }
-    } else {
-      // Insert new role
-      const { error: roleError } = await supabase
-        .from('user_roles')
-        .insert({
-          user_id: user.id,
-          role: 'institution',
-        });
-
-      console.log('InstitutionSignup - Insert Role Error:', roleError);
-
-      if (roleError) {
-        console.error('Erro ao inserir role:', roleError);
-        toast.error('Erro ao atribuir permissão de instituição');
-        setIsLoading(false);
-        return;
-      }
-    }
-
-    // Verify role was created successfully
-    const { data: verifyRole, error: verifyError } = await supabase
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', user.id)
-      .single();
-
-    console.log('InstitutionSignup - Verify Role:', verifyRole);
-    console.log('InstitutionSignup - Verify Error:', verifyError);
-
-    if (!verifyRole || verifyRole.role !== 'institution') {
-      console.error('Role não foi criado corretamente!');
-      toast.error('Erro ao verificar permissão de instituição');
+    if (roleError) {
+      console.error("Erro ao criar role de instituição:", roleError);
+      toast.error("Erro ao criar permissões do usuário. Tente novamente.");
       setIsLoading(false);
       return;
     }
 
-    toast.success('Cadastro realizado! Bem-vindo ao PetMatch.');
+    toast.success("Cadastro realizado! Bem-vindo ao PetMatch.");
     setIsLoading(false);
-    navigate('/institution');
+    navigate("/institution");
   };
 
   return (
@@ -264,7 +251,10 @@ export default function InstitutionSignup() {
 
           <CardContent>
             <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <form
+                onSubmit={form.handleSubmit(onSubmit)}
+                className="space-y-4"
+              >
                 <div className="grid md:grid-cols-2 gap-4">
                   <FormField
                     control={form.control}
@@ -287,7 +277,11 @@ export default function InstitutionSignup() {
                       <FormItem>
                         <FormLabel>CNPJ</FormLabel>
                         <FormControl>
-                          <MaskedInput mask="cnpj" placeholder="XX.XXX.XXX/XXXX-XX" {...field} />
+                          <MaskedInput
+                            mask="cnpj"
+                            placeholder="XX.XXX.XXX/XXXX-XX"
+                            {...field}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -303,7 +297,11 @@ export default function InstitutionSignup() {
                       <FormItem>
                         <FormLabel>Email</FormLabel>
                         <FormControl>
-                          <Input type="email" placeholder="contato@instituicao.org" {...field} />
+                          <Input
+                            type="email"
+                            placeholder="contato@instituicao.org"
+                            {...field}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -317,7 +315,11 @@ export default function InstitutionSignup() {
                       <FormItem>
                         <FormLabel>Telefone</FormLabel>
                         <FormControl>
-                          <MaskedInput mask="phone" placeholder="(XX) XXXXX-XXXX" {...field} />
+                          <MaskedInput
+                            mask="phone"
+                            placeholder="(XX) XXXXX-XXXX"
+                            {...field}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -333,9 +335,9 @@ export default function InstitutionSignup() {
                       <FormLabel>CEP</FormLabel>
                       <FormControl>
                         <div className="relative">
-                          <MaskedInput 
-                            mask="cep" 
-                            placeholder="XXXXX-XXX" 
+                          <MaskedInput
+                            mask="cep"
+                            placeholder="XXXXX-XXX"
                             {...field}
                             onBlur={handleCepBlur}
                           />
@@ -482,7 +484,11 @@ export default function InstitutionSignup() {
                     <FormItem>
                       <FormLabel>Senha</FormLabel>
                       <FormControl>
-                        <Input type="password" placeholder="••••••••" {...field} />
+                        <Input
+                          type="password"
+                          placeholder="••••••••"
+                          {...field}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -502,7 +508,7 @@ export default function InstitutionSignup() {
                       </FormControl>
                       <div className="space-y-1 leading-none">
                         <FormLabel>
-                          Aceito os{' '}
+                          Aceito os{" "}
                           <a href="#" className="text-primary hover:underline">
                             termos e condições
                           </a>
@@ -514,7 +520,7 @@ export default function InstitutionSignup() {
                 />
 
                 <Button type="submit" className="w-full" disabled={isLoading}>
-                  {isLoading ? 'Cadastrando...' : 'Criar Conta'}
+                  {isLoading ? "Cadastrando..." : "Criar Conta"}
                 </Button>
               </form>
             </Form>

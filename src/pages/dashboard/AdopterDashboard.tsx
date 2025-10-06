@@ -63,11 +63,40 @@ import { useApplications } from "@/hooks/use-applications";
 import { useNotifications } from "@/hooks/use-notifications";
 import { supabase } from "@/integrations/supabase/client";
 
+// Função para traduzir status das candidaturas
+const getStatusLabel = (status: string) => {
+  const statusMap = {
+    pending: "Pendente",
+    approved: "Aprovada",
+    rejected: "Rejeitada",
+    "more-info-requested": "Mais Informações Solicitadas",
+  };
+  return statusMap[status as keyof typeof statusMap] || status;
+};
+
+// Função para traduzir variante do badge
+const getStatusVariant = (status: string) => {
+  switch (status) {
+    case "approved":
+      return "default";
+    case "rejected":
+      return "destructive";
+    case "more-info-requested":
+      return "secondary";
+    default:
+      return "secondary";
+  }
+};
+
 export default function AdopterDashboard() {
   const { user } = useAuth();
   const { adopter, loading: adopterLoading, updateProfile } = useAdopterData();
   const { pets, loading: petsLoading } = usePets();
-  const { applications, loading: appsLoading } = useApplications("adopter");
+  const {
+    applications,
+    loading: appsLoading,
+    refetch: refetchApplications,
+  } = useApplications("adopter");
   const { notifications, markAsRead } = useNotifications();
 
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -86,7 +115,7 @@ export default function AdopterDashboard() {
     energy: [] as string[],
   });
   const [isSaving, setIsSaving] = useState(false);
-  
+
   // Edit form state
   const [editFormData, setEditFormData] = useState({
     name: "",
@@ -126,7 +155,7 @@ export default function AdopterDashboard() {
         hasOtherPets: adopter.has_other_pets || false,
         allergies: adopter.allergies || false,
       });
-      
+
       if (adopter.profiles?.avatar_url) {
         setAdopterAvatar([adopter.profiles.avatar_url]);
       } else {
@@ -194,6 +223,14 @@ export default function AdopterDashboard() {
 
   const matches = pets
     .filter((pet: any) => {
+      // Verificar se já existe candidatura para este pet
+      const hasApplication = applications.some(
+        (app) => app.pet_id === pet.id && app.adopter_id === adopter?.id
+      );
+
+      // Se já tem candidatura, não mostrar na lista
+      if (hasApplication) return false;
+
       const city = pet.institutions?.city || "";
       const petAge = pet.age_years || 0;
       if (
@@ -277,6 +314,49 @@ export default function AdopterDashboard() {
     const allPets = matches.map((m) => m.pet);
     const pet = allPets.find((p) => p.id === petId);
     return pet?.name || "Pet";
+  };
+
+  const handleApplyForPet = async (petId: string) => {
+    if (!user || !adopter) {
+      toast.error("Erro: usuário não encontrado");
+      return;
+    }
+
+    // Verificar se já existe uma candidatura para este pet
+    const existingApplication = applications.find(
+      (app) => app.pet_id === petId && app.adopter_id === adopter.id
+    );
+
+    if (existingApplication) {
+      toast.info("Você já se candidatou para este pet!");
+      return;
+    }
+
+    try {
+      const { error } = await supabase.from("applications").insert({
+        pet_id: petId,
+        adopter_id: adopter.id,
+        status: "pending",
+        motivation: "Gostaria de adotar este pet!",
+        created_at: new Date().toISOString(),
+      });
+
+      if (error) {
+        console.error("Erro ao criar candidatura:", error);
+        toast.error("Erro ao enviar candidatura: " + error.message);
+        return;
+      }
+
+      toast.success("Candidatura enviada com sucesso!");
+
+      // Atualizar lista de candidaturas para que o filtro funcione
+      if (refetchApplications) {
+        refetchApplications();
+      }
+    } catch (error) {
+      console.error("Erro ao enviar candidatura:", error);
+      toast.error("Erro inesperado ao enviar candidatura");
+    }
   };
 
   return (
@@ -457,7 +537,12 @@ export default function AdopterDashboard() {
                           <Input
                             id="name"
                             value={editFormData.name}
-                            onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+                            onChange={(e) =>
+                              setEditFormData({
+                                ...editFormData,
+                                name: e.target.value,
+                              })
+                            }
                           />
                         </div>
                         <div>
@@ -466,7 +551,12 @@ export default function AdopterDashboard() {
                             id="email"
                             type="email"
                             value={editFormData.email}
-                            onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
+                            onChange={(e) =>
+                              setEditFormData({
+                                ...editFormData,
+                                email: e.target.value,
+                              })
+                            }
                           />
                         </div>
                         <div>
@@ -475,7 +565,12 @@ export default function AdopterDashboard() {
                             id="phone"
                             mask="phone"
                             value={editFormData.phone}
-                            onChange={(e: any) => setEditFormData({ ...editFormData, phone: e.target.value })}
+                            onChange={(e: any) =>
+                              setEditFormData({
+                                ...editFormData,
+                                phone: e.target.value,
+                              })
+                            }
                           />
                         </div>
                         <div>
@@ -483,7 +578,12 @@ export default function AdopterDashboard() {
                           <Input
                             id="location"
                             value={editFormData.location}
-                            onChange={(e) => setEditFormData({ ...editFormData, location: e.target.value })}
+                            onChange={(e) =>
+                              setEditFormData({
+                                ...editFormData,
+                                location: e.target.value,
+                              })
+                            }
                           />
                         </div>
                       </div>
@@ -495,7 +595,15 @@ export default function AdopterDashboard() {
                         <div className="grid grid-cols-2 gap-4">
                           <div>
                             <Label htmlFor="homeType">Tipo de Moradia</Label>
-                            <Select value={editFormData.homeType} onValueChange={(value) => setEditFormData({ ...editFormData, homeType: value })}>
+                            <Select
+                              value={editFormData.homeType}
+                              onValueChange={(value) =>
+                                setEditFormData({
+                                  ...editFormData,
+                                  homeType: value,
+                                })
+                              }
+                            >
                               <SelectTrigger id="homeType">
                                 <SelectValue />
                               </SelectTrigger>
@@ -514,7 +622,12 @@ export default function AdopterDashboard() {
                               id="spaceM2"
                               type="number"
                               value={editFormData.spaceM2}
-                              onChange={(e) => setEditFormData({ ...editFormData, spaceM2: parseInt(e.target.value) || 0 })}
+                              onChange={(e) =>
+                                setEditFormData({
+                                  ...editFormData,
+                                  spaceM2: parseInt(e.target.value) || 0,
+                                })
+                              }
                             />
                           </div>
                         </div>
@@ -523,7 +636,12 @@ export default function AdopterDashboard() {
                           <Checkbox
                             id="hasYard"
                             checked={editFormData.hasYard}
-                            onCheckedChange={(checked) => setEditFormData({ ...editFormData, hasYard: !!checked })}
+                            onCheckedChange={(checked) =>
+                              setEditFormData({
+                                ...editFormData,
+                                hasYard: !!checked,
+                              })
+                            }
                           />
                           <Label htmlFor="hasYard">Tem quintal</Label>
                         </div>
@@ -539,7 +657,12 @@ export default function AdopterDashboard() {
                           min="0"
                           max="24"
                           value={editFormData.hoursAwayPerDay}
-                          onChange={(e) => setEditFormData({ ...editFormData, hoursAwayPerDay: parseInt(e.target.value) || 0 })}
+                          onChange={(e) =>
+                            setEditFormData({
+                              ...editFormData,
+                              hoursAwayPerDay: parseInt(e.target.value) || 0,
+                            })
+                          }
                         />
                       </div>
 
@@ -549,7 +672,12 @@ export default function AdopterDashboard() {
                           id="budget"
                           type="number"
                           value={editFormData.budget}
-                          onChange={(e) => setEditFormData({ ...editFormData, budget: parseInt(e.target.value) || 0 })}
+                          onChange={(e) =>
+                            setEditFormData({
+                              ...editFormData,
+                              budget: parseInt(e.target.value) || 0,
+                            })
+                          }
                         />
                       </div>
 
@@ -559,7 +687,12 @@ export default function AdopterDashboard() {
                         </Label>
                         <Select
                           value={editFormData.experienceLevel}
-                          onValueChange={(value) => setEditFormData({ ...editFormData, experienceLevel: value })}
+                          onValueChange={(value) =>
+                            setEditFormData({
+                              ...editFormData,
+                              experienceLevel: value,
+                            })
+                          }
                         >
                           <SelectTrigger id="experienceLevel">
                             <SelectValue />
@@ -577,7 +710,15 @@ export default function AdopterDashboard() {
 
                       <div>
                         <Label htmlFor="lifestyle">Estilo de Vida</Label>
-                        <Select value={editFormData.lifestyle} onValueChange={(value) => setEditFormData({ ...editFormData, lifestyle: value })}>
+                        <Select
+                          value={editFormData.lifestyle}
+                          onValueChange={(value) =>
+                            setEditFormData({
+                              ...editFormData,
+                              lifestyle: value,
+                            })
+                          }
+                        >
                           <SelectTrigger id="lifestyle">
                             <SelectValue />
                           </SelectTrigger>
@@ -599,7 +740,12 @@ export default function AdopterDashboard() {
                           <Checkbox
                             id="hasKids"
                             checked={editFormData.hasKids}
-                            onCheckedChange={(checked) => setEditFormData({ ...editFormData, hasKids: !!checked })}
+                            onCheckedChange={(checked) =>
+                              setEditFormData({
+                                ...editFormData,
+                                hasKids: !!checked,
+                              })
+                            }
                           />
                           <Label htmlFor="hasKids">Tem crianças</Label>
                         </div>
@@ -607,7 +753,12 @@ export default function AdopterDashboard() {
                           <Checkbox
                             id="hasElderly"
                             checked={editFormData.hasElderly}
-                            onCheckedChange={(checked) => setEditFormData({ ...editFormData, hasElderly: !!checked })}
+                            onCheckedChange={(checked) =>
+                              setEditFormData({
+                                ...editFormData,
+                                hasElderly: !!checked,
+                              })
+                            }
                           />
                           <Label htmlFor="hasElderly">Tem idosos</Label>
                         </div>
@@ -615,7 +766,12 @@ export default function AdopterDashboard() {
                           <Checkbox
                             id="hasOtherPets"
                             checked={editFormData.hasOtherPets}
-                            onCheckedChange={(checked) => setEditFormData({ ...editFormData, hasOtherPets: !!checked })}
+                            onCheckedChange={(checked) =>
+                              setEditFormData({
+                                ...editFormData,
+                                hasOtherPets: !!checked,
+                              })
+                            }
                           />
                           <Label htmlFor="hasOtherPets">Tem outros pets</Label>
                         </div>
@@ -623,7 +779,12 @@ export default function AdopterDashboard() {
                           <Checkbox
                             id="allergies"
                             checked={editFormData.allergies}
-                            onCheckedChange={(checked) => setEditFormData({ ...editFormData, allergies: !!checked })}
+                            onCheckedChange={(checked) =>
+                              setEditFormData({
+                                ...editFormData,
+                                allergies: !!checked,
+                              })
+                            }
                           />
                           <Label htmlFor="allergies">Alergias</Label>
                         </div>
@@ -634,7 +795,7 @@ export default function AdopterDashboard() {
                         disabled={isSaving}
                         onClick={async () => {
                           setIsSaving(true);
-                          
+
                           const profileData = {
                             full_name: editFormData.name,
                             email: editFormData.email,
@@ -642,7 +803,7 @@ export default function AdopterDashboard() {
                             city: editFormData.location,
                             avatar_url: adopterAvatar[0] || null,
                           };
-                          
+
                           const adopterData = {
                             home_type: editFormData.homeType,
                             space_m2: editFormData.spaceM2,
@@ -656,16 +817,21 @@ export default function AdopterDashboard() {
                             has_other_pets: editFormData.hasOtherPets,
                             allergies: editFormData.allergies,
                           };
-                          
-                          const result = await updateProfile(profileData, adopterData);
-                          
+
+                          const result = await updateProfile(
+                            profileData,
+                            adopterData
+                          );
+
                           setIsSaving(false);
-                          
+
                           if (result.success) {
                             toast.success("Perfil atualizado com sucesso!");
                             setEditDialogOpen(false);
                           } else {
-                            toast.error(`Erro ao atualizar perfil: ${result.error}`);
+                            toast.error(
+                              `Erro ao atualizar perfil: ${result.error}`
+                            );
                           }
                         }}
                       >
@@ -726,20 +892,10 @@ export default function AdopterDashboard() {
                               score={app.compatibility_score || 0}
                             />
                             <Badge
-                              variant={
-                                app.status === "approved"
-                                  ? "default"
-                                  : app.status === "rejected"
-                                  ? "destructive"
-                                  : app.status === "more-info-requested"
-                                  ? "secondary"
-                                  : "secondary"
-                              }
+                              variant={getStatusVariant(app.status)}
                               className="capitalize"
                             >
-                              {app.status === "more-info-requested"
-                                ? "Mais Info Solicitada"
-                                : app.status}
+                              {getStatusLabel(app.status)}
                             </Badge>
                           </div>
                         </div>
@@ -924,127 +1080,133 @@ export default function AdopterDashboard() {
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="space-y-4">
-                  {matches.map(({ pet, score }) => (
-                    <Card key={pet.id} className="hover-lift overflow-hidden">
-                      <div className="grid md:grid-cols-[300px_1fr] gap-4">
-                        <Carousel className="w-full">
-                          <CarouselContent>
-                            {pet.photos.map((photo, index) => (
-                              <CarouselItem key={index}>
-                                <div className="relative h-64 md:h-full">
-                                  <img
-                                    src={photo}
-                                    alt={`${pet.name} - foto ${index + 1}`}
-                                    className="w-full h-full object-cover"
+                {matches.length > 0 ? (
+                  <div className="space-y-4">
+                    {matches.map(({ pet, score }) => (
+                      <Card key={pet.id} className="hover-lift overflow-hidden">
+                        <div className="grid md:grid-cols-[300px_1fr] gap-4">
+                          <Carousel className="w-full">
+                            <CarouselContent>
+                              {pet.photos.map((photo, index) => (
+                                <CarouselItem key={index}>
+                                  <div className="relative h-64 md:h-full">
+                                    <img
+                                      src={photo}
+                                      alt={`${pet.name} - foto ${index + 1}`}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  </div>
+                                </CarouselItem>
+                              ))}
+                            </CarouselContent>
+                            {pet.photos.length > 1 && (
+                              <>
+                                <CarouselPrevious className="left-2" />
+                                <CarouselNext className="right-2" />
+                              </>
+                            )}
+                          </Carousel>
+
+                          <CardContent className="py-4">
+                            <div className="flex items-start justify-between mb-3">
+                              <div>
+                                <h3 className="font-semibold text-xl">
+                                  {pet.name}
+                                </h3>
+                                <p className="text-sm text-muted-foreground">
+                                  {pet.age} {pet.age === 1 ? "ano" : "anos"} •{" "}
+                                  {pet.breed || "SRD"}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <CompatibilityBadge score={score} showLabel />
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={() => toggleFavorite(pet.id)}
+                                >
+                                  <Heart
+                                    className={`h-5 w-5 ${
+                                      favorites.includes(pet.id)
+                                        ? "fill-red-500 text-red-500"
+                                        : ""
+                                    }`}
                                   />
-                                </div>
-                              </CarouselItem>
-                            ))}
-                          </CarouselContent>
-                          {pet.photos.length > 1 && (
-                            <>
-                              <CarouselPrevious className="left-2" />
-                              <CarouselNext className="right-2" />
-                            </>
-                          )}
-                        </Carousel>
-
-                        <CardContent className="py-4">
-                          <div className="flex items-start justify-between mb-3">
-                            <div>
-                              <h3 className="font-semibold text-xl">
-                                {pet.name}
-                              </h3>
-                              <p className="text-sm text-muted-foreground">
-                                {pet.age} {pet.age === 1 ? "ano" : "anos"} •{" "}
-                                {pet.breed || "SRD"}
-                              </p>
+                                </Button>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-2">
-                              <CompatibilityBadge score={score} showLabel />
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                onClick={() => toggleFavorite(pet.id)}
-                              >
-                                <Heart
-                                  className={`h-5 w-5 ${
-                                    favorites.includes(pet.id)
-                                      ? "fill-red-500 text-red-500"
-                                      : ""
-                                  }`}
-                                />
-                              </Button>
-                            </div>
-                          </div>
 
-                          <p className="text-sm mb-4 line-clamp-2">
-                            {pet.description}
-                          </p>
+                            <p className="text-sm mb-4 line-clamp-2">
+                              {pet.description}
+                            </p>
 
-                          <div className="flex flex-wrap gap-2 mb-4">
-                            <Badge variant="outline" className="capitalize">
-                              {pet.size}
-                            </Badge>
-                            <Badge variant="outline" className="capitalize">
-                              {pet.energy} energia
-                            </Badge>
-                            <Badge variant="outline" className="capitalize">
-                              {pet.temperament}
-                            </Badge>
-                            {pet.specialNeeds !== "nenhuma" && (
-                              <Badge variant="secondary">
-                                {pet.specialNeeds}
+                            <div className="flex flex-wrap gap-2 mb-4">
+                              <Badge variant="outline" className="capitalize">
+                                {pet.size}
                               </Badge>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-4 text-xs text-muted-foreground mb-4">
-                            <div className="flex items-center gap-1">
-                              <MapPin className="h-3 w-3" />
-                              {pet.city}
+                              <Badge variant="outline" className="capitalize">
+                                {pet.energy} energia
+                              </Badge>
+                              <Badge variant="outline" className="capitalize">
+                                {pet.temperament}
+                              </Badge>
+                              {pet.specialNeeds !== "nenhuma" && (
+                                <Badge variant="secondary">
+                                  {pet.specialNeeds}
+                                </Badge>
+                              )}
                             </div>
-                            {pet.castrated && (
-                              <div className="flex items-center gap-1">
-                                <Syringe className="h-3 w-3" />
-                                Castrado
-                              </div>
-                            )}
-                            {pet.vaccinated && (
-                              <div className="flex items-center gap-1">
-                                <Syringe className="h-3 w-3" />
-                                Vacinado
-                              </div>
-                            )}
-                          </div>
 
-                          <div className="flex items-center gap-3 mb-4">
-                            {pet.goodWithKids && (
-                              <Heart className="h-4 w-4 text-pink-500" />
-                            )}
-                            {pet.goodWithOtherPets && (
-                              <PawPrint className="h-4 w-4 text-blue-500" />
-                            )}
-                            {pet.adaptableToApartment && (
-                              <Home className="h-4 w-4 text-green-500" />
-                            )}
-                          </div>
+                            <div className="flex items-center gap-4 text-xs text-muted-foreground mb-4">
+                              <div className="flex items-center gap-1">
+                                <MapPin className="h-3 w-3" />
+                                {pet.city}
+                              </div>
+                              {pet.castrated && (
+                                <div className="flex items-center gap-1">
+                                  <Syringe className="h-3 w-3" />
+                                  Castrado
+                                </div>
+                              )}
+                              {pet.vaccinated && (
+                                <div className="flex items-center gap-1">
+                                  <Syringe className="h-3 w-3" />
+                                  Vacinado
+                                </div>
+                              )}
+                            </div>
 
-                          <Button
-                            className="w-full gap-2"
-                            onClick={() => {
-                              toast.success("Candidatura enviada com sucesso!");
-                            }}
-                          >
-                            <Heart className="h-4 w-4" />
-                            Candidatar-se
-                          </Button>
-                        </CardContent>
-                      </div>
-                    </Card>
-                  ))}
-                </div>
+                            <div className="flex items-center gap-3 mb-4">
+                              {pet.goodWithKids && (
+                                <Heart className="h-4 w-4 text-pink-500" />
+                              )}
+                              {pet.goodWithOtherPets && (
+                                <PawPrint className="h-4 w-4 text-blue-500" />
+                              )}
+                              {pet.adaptableToApartment && (
+                                <Home className="h-4 w-4 text-green-500" />
+                              )}
+                            </div>
+
+                            <Button
+                              className="w-full gap-2"
+                              onClick={() => handleApplyForPet(pet.id)}
+                            >
+                              <Heart className="h-4 w-4" />
+                              Candidatar-se
+                            </Button>
+                          </CardContent>
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
+                ) : (
+                  <EmptyState
+                    icon={PawPrint}
+                    title="Nenhum pet compatível encontrado"
+                    description="Tente ajustar os filtros ou aguarde novos pets serem cadastrados"
+                  />
+                )}
               </CardContent>
             </Card>
           </main>

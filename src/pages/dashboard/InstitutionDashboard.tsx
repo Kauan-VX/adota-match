@@ -1,46 +1,474 @@
-import { useState, useEffect } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { StatCard } from '@/components/ui/stat-card';
-import { CompatibilityBadge } from '@/components/ui/compatibility-badge';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Checkbox } from '@/components/ui/checkbox';
-import { MaskedInput } from '@/components/ui/masked-input';
-import { ImageUpload } from '@/components/ui/image-upload';
-import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel';
-import { Building2, PawPrint, Users, TrendingUp, Plus, CheckCircle, XCircle, Info, Edit, Heart, MapPin, Calendar, Syringe, Home, Loader2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { toast } from 'sonner';
-import { useAuth } from '@/hooks/use-auth';
-import { useInstitutionData } from '@/hooks/use-institution-data';
-import { usePets } from '@/hooks/use-pets';
-import { useApplications } from '@/hooks/use-applications';
-import { supabase } from '@/integrations/supabase/client';
+import { useState, useEffect } from "react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { StatCard } from "@/components/ui/stat-card";
+import { CompatibilityBadge } from "@/components/ui/compatibility-badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { MaskedInput } from "@/components/ui/masked-input";
+import { MultipleImageUpload } from "@/components/ui/multiple-image-upload";
+import {
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselNext,
+  CarouselPrevious,
+} from "@/components/ui/carousel";
+import {
+  Building2,
+  PawPrint,
+  Users,
+  TrendingUp,
+  Plus,
+  CheckCircle,
+  XCircle,
+  Info,
+  Edit,
+  Heart,
+  MapPin,
+  Calendar,
+  Syringe,
+  Home,
+  Loader2,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+import { toast } from "sonner";
+import { useAuth } from "@/hooks/use-auth";
+import { useInstitutionData } from "@/hooks/use-institution-data";
+import { usePets } from "@/hooks/use-pets";
+import { useApplications } from "@/hooks/use-applications";
+import { supabase } from "@/integrations/supabase/client";
 
 export default function InstitutionDashboard() {
   const { user } = useAuth();
   const { institution, loading: institutionLoading } = useInstitutionData();
   const { pets, loading: petsLoading } = usePets(institution?.id);
-  const { applications, loading: appsLoading } = useApplications('institution');
-  
+  const { applications, loading: appsLoading } = useApplications("institution");
+
   const [addPetDialogOpen, setAddPetDialogOpen] = useState(false);
   const [editPetDialogOpen, setEditPetDialogOpen] = useState(false);
   const [editProfileDialogOpen, setEditProfileDialogOpen] = useState(false);
   const [candidatesDialogOpen, setCandidatesDialogOpen] = useState(false);
   const [selectedPet, setSelectedPet] = useState<any>(null);
   const [selectedApp, setSelectedApp] = useState<string | null>(null);
-  const [actionType, setActionType] = useState<'approve' | 'reject' | 'info' | null>(null);
-  
+  const [actionType, setActionType] = useState<
+    "approve" | "reject" | "info" | null
+  >(null);
+
   const [newPetImages, setNewPetImages] = useState<string[]>([]);
   const [institutionAvatar, setInstitutionAvatar] = useState<string[]>([]);
+  const [isCreatingPet, setIsCreatingPet] = useState(false);
+  const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
+  const [isUpdatingPet, setIsUpdatingPet] = useState(false);
+
+  // Estado para formulário de edição de pet
+  const [editForm, setEditForm] = useState({
+    name: "",
+    age: 0,
+    breed: "",
+    species: "dog" as "dog" | "cat",
+    size: "medium" as "small" | "medium" | "large",
+    gender: "male" as "male" | "female",
+    vaccinated: false,
+    neutered: false,
+    description: "",
+    energy_level: "medium" as "low" | "medium" | "high",
+    sociability: "medium" as "low" | "medium" | "high",
+    photos: [] as string[],
+  });
+
+  const handleUpdateProfile = async () => {
+    if (!user || !institution) {
+      toast.error("Erro: usuário ou instituição não encontrados");
+      return;
+    }
+
+    const nameInput = document.getElementById("edit-name") as HTMLInputElement;
+    const emailInput = document.getElementById(
+      "edit-email"
+    ) as HTMLInputElement;
+    const phoneInput = document.getElementById(
+      "edit-phone"
+    ) as HTMLInputElement;
+    const cepInput = document.getElementById("edit-cep") as HTMLInputElement;
+    const streetInput = document.getElementById(
+      "edit-street"
+    ) as HTMLInputElement;
+    const numberInput = document.getElementById(
+      "edit-number"
+    ) as HTMLInputElement;
+    const complementInput = document.getElementById(
+      "edit-complement"
+    ) as HTMLInputElement;
+    const neighborhoodInput = document.getElementById(
+      "edit-neighborhood"
+    ) as HTMLInputElement;
+    const cityInput = document.getElementById("edit-city") as HTMLInputElement;
+    const stateInput = document.getElementById(
+      "edit-state"
+    ) as HTMLInputElement;
+    const descriptionTextarea = document.getElementById(
+      "edit-description"
+    ) as HTMLTextAreaElement;
+    const policiesTextarea = document.getElementById(
+      "edit-policies"
+    ) as HTMLTextAreaElement;
+
+    if (
+      !nameInput?.value ||
+      !emailInput?.value ||
+      !phoneInput?.value ||
+      !cityInput?.value
+    ) {
+      toast.error("Preencha todos os campos obrigatórios");
+      return;
+    }
+
+    setIsUpdatingProfile(true);
+
+    try {
+      // Atualizar perfil
+      const { error: profileError } = await supabase
+        .from("profiles")
+        .update({
+          full_name: nameInput.value,
+          email: emailInput.value,
+          phone: phoneInput.value,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", user.id);
+
+      if (profileError) {
+        console.error("Erro ao atualizar perfil:", profileError);
+        toast.error("Erro ao atualizar perfil: " + profileError.message);
+        return;
+      }
+
+      // Atualizar instituição
+      const fullAddress = `${streetInput?.value || ""}, ${
+        numberInput?.value || ""
+      }${complementInput?.value ? ", " + complementInput.value : ""} - ${
+        neighborhoodInput?.value || ""
+      }`;
+
+      const { error: institutionError } = await supabase
+        .from("institutions")
+        .update({
+          name: nameInput.value,
+          phone: phoneInput.value,
+          cep: cepInput?.value || null,
+          street: streetInput?.value || null,
+          number: numberInput?.value || null,
+          complement: complementInput?.value || null,
+          neighborhood: neighborhoodInput?.value || null,
+          city: cityInput.value,
+          state: stateInput?.value || "SP",
+          address: fullAddress,
+          description: descriptionTextarea?.value || null,
+          policies: policiesTextarea?.value || null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", user.id);
+
+      if (institutionError) {
+        console.error("Erro ao atualizar instituição:", institutionError);
+        toast.error(
+          "Erro ao atualizar instituição: " + institutionError.message
+        );
+        return;
+      }
+
+      toast.success("Perfil atualizado com sucesso!");
+      setEditProfileDialogOpen(false);
+
+      // Recarregar página para refletir mudanças
+      window.location.reload();
+    } catch (error) {
+      console.error("Erro ao atualizar perfil:", error);
+      toast.error("Erro inesperado ao atualizar perfil");
+    } finally {
+      setIsUpdatingProfile(false);
+    }
+  };
+
+  const handleCreatePet = async () => {
+    if (!user || !institution) {
+      toast.error("Erro: usuário ou instituição não encontrados");
+      return;
+    }
+
+    // Validar campos obrigatórios
+    const nameInput = document.getElementById("pet-name") as HTMLInputElement;
+    const ageInput = document.getElementById("pet-age") as HTMLInputElement;
+    const sizeSelect = document.querySelector(
+      '[data-testid="pet-size"]'
+    ) as HTMLElement;
+    const energySelect = document.querySelector(
+      '[data-testid="pet-energy"]'
+    ) as HTMLElement;
+    const temperamentSelect = document.querySelector(
+      '[data-testid="pet-temperament"]'
+    ) as HTMLElement;
+    const descriptionTextarea = document.getElementById(
+      "pet-description"
+    ) as HTMLTextAreaElement;
+
+    if (
+      !nameInput?.value ||
+      !ageInput?.value ||
+      !descriptionTextarea?.value ||
+      newPetImages.length === 0
+    ) {
+      toast.error(
+        "Preencha todos os campos obrigatórios e adicione pelo menos uma foto"
+      );
+      return;
+    }
+
+    setIsCreatingPet(true);
+
+    try {
+      const { error } = await supabase.from("pets").insert({
+        institution_id: institution.id,
+        name: nameInput.value,
+        species: "dog", // Padrão
+        breed:
+          (document.getElementById("pet-breed") as HTMLInputElement)?.value ||
+          null,
+        age_years: parseInt(ageInput.value),
+        age_months: 0,
+        size: sizeSelect?.getAttribute("data-value") || "medio",
+        energy: energySelect?.getAttribute("data-value") || "media",
+        temperament: temperamentSelect?.getAttribute("data-value") || "calmo",
+        special_needs:
+          (
+            document.querySelector(
+              '[data-testid="pet-special-needs"]'
+            ) as HTMLElement
+          )?.getAttribute("data-value") || "nenhuma",
+        good_with_kids:
+          (document.getElementById("goodWithKids") as HTMLInputElement)
+            ?.checked || false,
+        good_with_other_pets:
+          (document.getElementById("goodWithPets") as HTMLInputElement)
+            ?.checked || false,
+        requires_experience:
+          (document.getElementById("requiresExperience") as HTMLInputElement)
+            ?.checked || false,
+        description: descriptionTextarea.value,
+        photos: newPetImages,
+        is_available: true,
+      });
+
+      if (error) {
+        console.error("Erro ao criar pet:", error);
+        toast.error("Erro ao adicionar pet: " + error.message);
+        return;
+      }
+
+      toast.success("Pet adicionado com sucesso!");
+      setAddPetDialogOpen(false);
+      setNewPetImages([]);
+
+      // Limpar formulário
+      if (nameInput) nameInput.value = "";
+      if (ageInput) ageInput.value = "";
+      if (descriptionTextarea) descriptionTextarea.value = "";
+
+      // Recarregar pets (o hook deve fazer isso automaticamente)
+      window.location.reload();
+    } catch (error) {
+      console.error("Erro ao criar pet:", error);
+      toast.error("Erro inesperado ao adicionar pet");
+    } finally {
+      setIsCreatingPet(false);
+    }
+  };
+
+  const handleEditPet = (pet: any) => {
+    setSelectedPet(pet);
+    setEditForm({
+      name: pet.name || "",
+      age: pet.age || 0,
+      breed: pet.breed || "",
+      species: pet.species || "dog",
+      size: pet.size || "medium",
+      gender: pet.gender || "male",
+      vaccinated: pet.vaccinated || false,
+      neutered: pet.neutered || false,
+      description: pet.description || "",
+      energy_level: pet.energy_level || "medium",
+      sociability: pet.sociability || "medium",
+      photos: pet.photos || [],
+    });
+    setEditPetDialogOpen(true);
+  };
+
+  const handleUpdatePet = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!user || !institution || !selectedPet) {
+      toast.error("Erro: dados necessários não encontrados");
+      return;
+    }
+
+    if (
+      !editForm.name ||
+      !editForm.description ||
+      editForm.photos.length === 0
+    ) {
+      toast.error(
+        "Preencha todos os campos obrigatórios e adicione pelo menos uma foto"
+      );
+      return;
+    }
+
+    setIsUpdatingPet(true);
+
+    try {
+      const { error } = await supabase
+        .from("pets")
+        .update({
+          name: editForm.name,
+          age_years: editForm.age,
+          breed: editForm.breed,
+          species: editForm.species,
+          size:
+            editForm.size === "small"
+              ? "pequeno"
+              : editForm.size === "medium"
+              ? "medio"
+              : "grande",
+          energy:
+            editForm.energy_level === "low"
+              ? "baixa"
+              : editForm.energy_level === "medium"
+              ? "media"
+              : "alta",
+          vaccinated: editForm.vaccinated,
+          neutered: editForm.neutered,
+          description: editForm.description,
+          photos: editForm.photos,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", selectedPet.id)
+        .eq("institution_id", institution.id); // Garantir que só pode editar pets da própria instituição
+
+      if (error) {
+        console.error("Erro ao atualizar pet:", error);
+        toast.error("Erro ao atualizar pet: " + error.message);
+        return;
+      }
+
+      toast.success("Pet atualizado com sucesso!");
+      setEditPetDialogOpen(false);
+      setSelectedPet(null);
+
+      // Recarregar dados (o hook deve fazer isso automaticamente)
+      window.location.reload();
+    } catch (error) {
+      console.error("Erro ao atualizar pet:", error);
+      toast.error("Erro inesperado ao atualizar pet");
+    } finally {
+      setIsUpdatingPet(false);
+    }
+  };
+
+  const handleApproveApplication = async () => {
+    if (!selectedApp) return;
+
+    try {
+      const { error } = await supabase
+        .from("applications")
+        .update({
+          status: "approved",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", selectedApp);
+
+      if (error) {
+        console.error("Erro ao aprovar candidatura:", error);
+        toast.error("Erro ao aprovar candidatura: " + error.message);
+        return;
+      }
+
+      toast.success("Candidatura aprovada com sucesso!");
+      setActionType(null);
+      setSelectedApp(null);
+
+      // Recarregar dados
+      window.location.reload();
+    } catch (error) {
+      console.error("Erro ao aprovar candidatura:", error);
+      toast.error("Erro inesperado ao aprovar candidatura");
+    }
+  };
+
+  const handleRejectApplication = async () => {
+    if (!selectedApp) return;
+
+    try {
+      const { error } = await supabase
+        .from("applications")
+        .update({
+          status: "rejected",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", selectedApp);
+
+      if (error) {
+        console.error("Erro ao rejeitar candidatura:", error);
+        toast.error("Erro ao rejeitar candidatura: " + error.message);
+        return;
+      }
+
+      toast.error("Candidatura recusada");
+      setActionType(null);
+      setSelectedApp(null);
+
+      // Recarregar dados
+      window.location.reload();
+    } catch (error) {
+      console.error("Erro ao rejeitar candidatura:", error);
+      toast.error("Erro inesperado ao rejeitar candidatura");
+    }
+  };
 
   // Show loading state
   if (institutionLoading || petsLoading || appsLoading) {
@@ -59,7 +487,8 @@ export default function InstitutionDashboard() {
           <CardHeader>
             <CardTitle>Acesso Negado</CardTitle>
             <CardDescription>
-              Você precisa ser uma instituição cadastrada para acessar esta página.
+              Você precisa ser uma instituição cadastrada para acessar esta
+              página.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -72,8 +501,33 @@ export default function InstitutionDashboard() {
     );
   }
 
-  const pendingApps = applications.filter((app: any) => app.status === 'pending');
-  const approvedApps = applications.filter((app: any) => app.status === 'approved');
+  const pendingApps = applications.filter(
+    (app: any) => app.status === "pending"
+  );
+  const approvedApps = applications.filter(
+    (app: any) => app.status === "approved"
+  );
+  const rejectedApps = applications.filter(
+    (app: any) => app.status === "rejected"
+  );
+
+  // Calcular taxa de sucesso
+  const totalProcessedApps = approvedApps.length + rejectedApps.length;
+  const successRate =
+    totalProcessedApps > 0
+      ? Math.round((approvedApps.length / totalProcessedApps) * 100)
+      : 0;
+
+  // Calcular aprovados este mês
+  const currentMonth = new Date().getMonth();
+  const currentYear = new Date().getFullYear();
+  const approvedThisMonth = approvedApps.filter((app: any) => {
+    const appDate = new Date(app.updated_at || app.created_at);
+    return (
+      appDate.getMonth() === currentMonth &&
+      appDate.getFullYear() === currentYear
+    );
+  }).length;
 
   return (
     <div className="min-h-screen bg-background">
@@ -90,7 +544,9 @@ export default function InstitutionDashboard() {
               </Avatar>
               <div>
                 <h1 className="text-2xl font-bold">Painel da Instituição</h1>
-                <p className="text-sm text-muted-foreground">{institution.name}</p>
+                <p className="text-sm text-muted-foreground">
+                  {institution.name}
+                </p>
               </div>
             </div>
             <Button variant="outline" asChild>
@@ -111,23 +567,31 @@ export default function InstitutionDashboard() {
           />
           <StatCard
             title="Candidaturas"
-            value={applications.length}
+            value={pendingApps.length}
             icon={Users}
             description="Aguardando análise"
-            trend={{ value: '+3', isPositive: true }}
+            trend={
+              pendingApps.length > 0
+                ? { value: `+${pendingApps.length}`, isPositive: true }
+                : undefined
+            }
           />
           <StatCard
             title="Aprovados"
-            value="1"
+            value={approvedThisMonth.toString()}
             icon={CheckCircle}
             description="Este mês"
           />
           <StatCard
             title="Taxa de Sucesso"
-            value="85%"
+            value={`${successRate}%`}
             icon={TrendingUp}
             description="Adoções bem-sucedidas"
-            trend={{ value: '+5%', isPositive: true }}
+            trend={
+              successRate > 0
+                ? { value: `${successRate}%`, isPositive: successRate >= 50 }
+                : undefined
+            }
           />
         </div>
 
@@ -143,7 +607,9 @@ export default function InstitutionDashboard() {
             <Card>
               <CardHeader>
                 <CardTitle>Candidaturas Recebidas</CardTitle>
-                <CardDescription>Analise e responda às solicitações de adoção</CardDescription>
+                <CardDescription>
+                  Analise e responda às solicitações de adoção
+                </CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
@@ -162,56 +628,76 @@ export default function InstitutionDashboard() {
                       <div className="flex-1 space-y-2">
                         <div className="flex items-start justify-between">
                           <div>
-                            <h3 className="font-semibold text-lg">{app.adopter.name}</h3>
+                            <h3 className="font-semibold text-lg">
+                              {app.adopter.name}
+                            </h3>
                             <p className="text-sm text-muted-foreground">
-                              Interesse em: <span className="font-medium">{app.pet.name}</span>
+                              Interesse em:{" "}
+                              <span className="font-medium">
+                                {app.pet.name}
+                              </span>
                             </p>
                           </div>
-                          <CompatibilityBadge score={app.compatibility} showLabel />
+                          <CompatibilityBadge
+                            score={app.compatibility}
+                            showLabel
+                          />
                         </div>
 
                         <p className="text-sm">{app.message}</p>
 
                         <div className="flex flex-wrap gap-2 text-xs">
-                          <Badge variant="outline">{app.adopter.homeType}</Badge>
-                          <Badge variant="outline">{app.adopter.spaceM2}m²</Badge>
-                          <Badge variant="outline">{app.adopter.hoursAwayPerDay}h/dia fora</Badge>
-                          <Badge variant="outline">R$ {app.adopter.budget}/mês</Badge>
-                          {app.adopter.hasKids && <Badge variant="outline">Tem crianças</Badge>}
-                          {app.adopter.hasOtherPets && <Badge variant="outline">Tem outros pets</Badge>}
+                          <Badge variant="outline">
+                            {app.adopter.homeType}
+                          </Badge>
+                          <Badge variant="outline">
+                            {app.adopter.spaceM2}m²
+                          </Badge>
+                          <Badge variant="outline">
+                            {app.adopter.hoursAwayPerDay}h/dia fora
+                          </Badge>
+                          <Badge variant="outline">
+                            R$ {app.adopter.budget}/mês
+                          </Badge>
+                          {app.adopter.hasKids && (
+                            <Badge variant="outline">Tem crianças</Badge>
+                          )}
+                          {app.adopter.hasOtherPets && (
+                            <Badge variant="outline">Tem outros pets</Badge>
+                          )}
                         </div>
 
                         <div className="flex gap-2 pt-2">
-                          <Button 
-                            size="sm" 
+                          <Button
+                            size="sm"
                             className="gap-2"
                             onClick={() => {
                               setSelectedApp(app.id);
-                              setActionType('approve');
+                              setActionType("approve");
                             }}
                           >
                             <CheckCircle className="h-4 w-4" />
                             Aprovar
                           </Button>
-                          <Button 
-                            size="sm" 
-                            variant="outline" 
+                          <Button
+                            size="sm"
+                            variant="outline"
                             className="gap-2"
                             onClick={() => {
                               setSelectedApp(app.id);
-                              setActionType('info');
+                              setActionType("info");
                             }}
                           >
                             <Info className="h-4 w-4" />
                             Solicitar Mais Info
                           </Button>
-                          <Button 
-                            size="sm" 
-                            variant="destructive" 
+                          <Button
+                            size="sm"
+                            variant="destructive"
                             className="gap-2"
                             onClick={() => {
                               setSelectedApp(app.id);
-                              setActionType('reject');
+                              setActionType("reject");
                             }}
                           >
                             <XCircle className="h-4 w-4" />
@@ -233,9 +719,14 @@ export default function InstitutionDashboard() {
                 <div className="flex items-center justify-between">
                   <div>
                     <CardTitle>Meus Pets</CardTitle>
-                    <CardDescription>Gerencie os animais disponíveis para adoção</CardDescription>
+                    <CardDescription>
+                      Gerencie os animais disponíveis para adoção
+                    </CardDescription>
                   </div>
-                  <Dialog open={addPetDialogOpen} onOpenChange={setAddPetDialogOpen}>
+                  <Dialog
+                    open={addPetDialogOpen}
+                    onOpenChange={setAddPetDialogOpen}
+                  >
                     <DialogTrigger asChild>
                       <Button className="gap-2">
                         <Plus className="h-4 w-4" />
@@ -246,16 +737,17 @@ export default function InstitutionDashboard() {
                       <DialogHeader>
                         <DialogTitle>Adicionar Novo Pet</DialogTitle>
                         <DialogDescription>
-                          Preencha as informações do pet para disponibilizá-lo para adoção
+                          Preencha as informações do pet para disponibilizá-lo
+                          para adoção
                         </DialogDescription>
                       </DialogHeader>
                       <div className="space-y-6 py-4">
                         <div>
                           <Label className="mb-3 block">Fotos do Pet *</Label>
-                          <ImageUpload 
-                            images={newPetImages} 
-                            onChange={setNewPetImages}
-                            maxImages={5}
+                          <MultipleImageUpload
+                            images={newPetImages}
+                            onImagesChange={setNewPetImages}
+                            maxImages={10}
                           />
                         </div>
 
@@ -266,15 +758,19 @@ export default function InstitutionDashboard() {
                           </div>
                           <div>
                             <Label htmlFor="pet-age">Idade (anos) *</Label>
-                            <Input id="pet-age" type="number" min="0" placeholder="Ex: 2" />
+                            <Input
+                              id="pet-age"
+                              type="number"
+                              min="0"
+                              placeholder="Ex: 2"
+                            />
                           </div>
                           <div>
                             <Label htmlFor="pet-breed">Raça</Label>
-                            <Input id="pet-breed" placeholder="Ex: Labrador (opcional)" />
-                          </div>
-                          <div>
-                            <Label htmlFor="pet-city">Cidade *</Label>
-                            <Input id="pet-city" placeholder="Ex: São Paulo" />
+                            <Input
+                              id="pet-breed"
+                              placeholder="Ex: Labrador (opcional)"
+                            />
                           </div>
                           <div>
                             <Label htmlFor="pet-size">Porte *</Label>
@@ -303,7 +799,9 @@ export default function InstitutionDashboard() {
                             </Select>
                           </div>
                           <div>
-                            <Label htmlFor="pet-temperament">Temperamento *</Label>
+                            <Label htmlFor="pet-temperament">
+                              Temperamento *
+                            </Label>
                             <Select>
                               <SelectTrigger id="pet-temperament">
                                 <SelectValue placeholder="Selecione" />
@@ -312,23 +810,37 @@ export default function InstitutionDashboard() {
                                 <SelectItem value="docil">Dócil</SelectItem>
                                 <SelectItem value="timido">Tímido</SelectItem>
                                 <SelectItem value="alerta">Alerta</SelectItem>
-                                <SelectItem value="dominante">Dominante</SelectItem>
-                                <SelectItem value="submisso">Submisso</SelectItem>
+                                <SelectItem value="dominante">
+                                  Dominante
+                                </SelectItem>
+                                <SelectItem value="submisso">
+                                  Submisso
+                                </SelectItem>
                               </SelectContent>
                             </Select>
                           </div>
                           <div>
-                            <Label htmlFor="pet-special-needs">Necessidades Especiais</Label>
+                            <Label htmlFor="pet-special-needs">
+                              Necessidades Especiais
+                            </Label>
                             <Select>
                               <SelectTrigger id="pet-special-needs">
                                 <SelectValue placeholder="Selecione" />
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="nenhuma">Nenhuma</SelectItem>
-                                <SelectItem value="medicacao">Medicação</SelectItem>
-                                <SelectItem value="dieta-especial">Dieta Especial</SelectItem>
-                                <SelectItem value="mobilidade-reduzida">Mobilidade Reduzida</SelectItem>
-                                <SelectItem value="cuidados-especiais">Cuidados Especiais</SelectItem>
+                                <SelectItem value="medicacao">
+                                  Medicação
+                                </SelectItem>
+                                <SelectItem value="dieta-especial">
+                                  Dieta Especial
+                                </SelectItem>
+                                <SelectItem value="mobilidade-reduzida">
+                                  Mobilidade Reduzida
+                                </SelectItem>
+                                <SelectItem value="cuidados-especiais">
+                                  Cuidados Especiais
+                                </SelectItem>
                               </SelectContent>
                             </Select>
                           </div>
@@ -337,10 +849,23 @@ export default function InstitutionDashboard() {
                         <div>
                           <Label className="mb-2 block">Personalidade *</Label>
                           <div className="grid grid-cols-2 gap-2">
-                            {['calmo', 'brincalhao', 'independente', 'afetuoso', 'protetor', 'sociavel'].map((p) => (
-                              <div key={p} className="flex items-center space-x-2">
+                            {[
+                              "calmo",
+                              "brincalhao",
+                              "independente",
+                              "afetuoso",
+                              "protetor",
+                              "sociavel",
+                            ].map((p) => (
+                              <div
+                                key={p}
+                                className="flex items-center space-x-2"
+                              >
                                 <Checkbox id={`personality-${p}`} />
-                                <Label htmlFor={`personality-${p}`} className="capitalize cursor-pointer">
+                                <Label
+                                  htmlFor={`personality-${p}`}
+                                  className="capitalize cursor-pointer"
+                                >
                                   {p}
                                 </Label>
                               </div>
@@ -359,40 +884,55 @@ export default function InstitutionDashboard() {
                           </div>
                           <div className="flex items-center space-x-2">
                             <Checkbox id="goodWithKids" defaultChecked />
-                            <Label htmlFor="goodWithKids">Bom com crianças</Label>
+                            <Label htmlFor="goodWithKids">
+                              Bom com crianças
+                            </Label>
                           </div>
                           <div className="flex items-center space-x-2">
                             <Checkbox id="goodWithOtherPets" defaultChecked />
-                            <Label htmlFor="goodWithOtherPets">Bom com outros pets</Label>
+                            <Label htmlFor="goodWithOtherPets">
+                              Bom com outros pets
+                            </Label>
                           </div>
                           <div className="flex items-center space-x-2">
-                            <Checkbox id="adaptableToApartment" defaultChecked />
-                            <Label htmlFor="adaptableToApartment">Se adapta a apartamento</Label>
+                            <Checkbox
+                              id="adaptableToApartment"
+                              defaultChecked
+                            />
+                            <Label htmlFor="adaptableToApartment">
+                              Se adapta a apartamento
+                            </Label>
                           </div>
                           <div className="flex items-center space-x-2">
                             <Checkbox id="requiresExperience" />
-                            <Label htmlFor="requiresExperience">Requer experiência</Label>
+                            <Label htmlFor="requiresExperience">
+                              Requer experiência
+                            </Label>
                           </div>
                         </div>
 
                         <div>
                           <Label htmlFor="pet-description">Descrição *</Label>
-                          <Textarea 
-                            id="pet-description" 
+                          <Textarea
+                            id="pet-description"
                             placeholder="Conte a história do pet, seu comportamento, necessidades especiais..."
                             rows={4}
                           />
                         </div>
 
-                        <Button 
+                        <Button
                           className="w-full"
-                          onClick={() => {
-                            toast.success('Pet adicionado com sucesso!');
-                            setAddPetDialogOpen(false);
-                            setNewPetImages([]);
-                          }}
+                          onClick={handleCreatePet}
+                          disabled={isCreatingPet}
                         >
-                          Adicionar Pet
+                          {isCreatingPet ? (
+                            <>
+                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                              Adicionando...
+                            </>
+                          ) : (
+                            "Adicionar Pet"
+                          )}
                         </Button>
                       </div>
                     </DialogContent>
@@ -428,21 +968,37 @@ export default function InstitutionDashboard() {
                         <div>
                           <h3 className="font-semibold text-lg">{pet.name}</h3>
                           <p className="text-sm text-muted-foreground">
-                            {pet.age} {pet.age === 1 ? 'ano' : 'anos'} • {pet.breed || 'SRD'}
+                            {pet.age} {pet.age === 1 ? "ano" : "anos"} •{" "}
+                            {pet.breed || "SRD"}
                           </p>
                         </div>
 
                         <div className="flex flex-wrap gap-1.5">
-                          <Badge variant="outline" className="text-xs capitalize">{pet.size}</Badge>
-                          <Badge variant="outline" className="text-xs capitalize">{pet.energy} energia</Badge>
-                          <Badge variant="outline" className="text-xs capitalize">{pet.temperament}</Badge>
+                          <Badge
+                            variant="outline"
+                            className="text-xs capitalize"
+                          >
+                            {pet.size}
+                          </Badge>
+                          <Badge
+                            variant="outline"
+                            className="text-xs capitalize"
+                          >
+                            {pet.energy} energia
+                          </Badge>
+                          <Badge
+                            variant="outline"
+                            className="text-xs capitalize"
+                          >
+                            {pet.temperament}
+                          </Badge>
                         </div>
 
                         <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                          <div className="flex items-center gap-1">
+                          {/* <div className="flex items-center gap-1">
                             <MapPin className="h-3 w-3" />
                             {pet.city}
-                          </div>
+                          </div> */}
                           {pet.castrated && (
                             <div className="flex items-center gap-1">
                               <Syringe className="h-3 w-3" />
@@ -452,27 +1008,30 @@ export default function InstitutionDashboard() {
                         </div>
 
                         <div className="flex items-center gap-2 pt-1">
-                          {pet.goodWithKids && <Heart className="h-4 w-4 text-pink-500" />}
-                          {pet.goodWithOtherPets && <PawPrint className="h-4 w-4 text-blue-500" />}
-                          {pet.adaptableToApartment && <Home className="h-4 w-4 text-green-500" />}
+                          {pet.goodWithKids && (
+                            <Heart className="h-4 w-4 text-pink-500" />
+                          )}
+                          {pet.goodWithOtherPets && (
+                            <PawPrint className="h-4 w-4 text-blue-500" />
+                          )}
+                          {pet.adaptableToApartment && (
+                            <Home className="h-4 w-4 text-green-500" />
+                          )}
                         </div>
 
                         <div className="flex gap-2 pt-2">
-                          <Button 
-                            size="sm" 
-                            variant="outline" 
+                          <Button
+                            size="sm"
+                            variant="outline"
                             className="flex-1 gap-1"
-                            onClick={() => {
-                              setSelectedPet(pet);
-                              setEditPetDialogOpen(true);
-                            }}
+                            onClick={() => handleEditPet(pet)}
                           >
                             <Edit className="h-3 w-3" />
                             Editar
                           </Button>
-                          <Button 
-                            size="sm" 
-                            variant="outline" 
+                          <Button
+                            size="sm"
+                            variant="outline"
                             className="flex-1 gap-1"
                             onClick={() => {
                               setSelectedPet(pet);
@@ -507,8 +1066,12 @@ export default function InstitutionDashboard() {
                     </AvatarFallback>
                   </Avatar>
                   <div>
-                    <h3 className="font-semibold text-lg">{institution.name}</h3>
-                    <p className="text-sm text-muted-foreground">{institution.city}</p>
+                    <h3 className="font-semibold text-lg">
+                      {institution.name}
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      {institution.city}
+                    </p>
                   </div>
                 </div>
 
@@ -531,20 +1094,28 @@ export default function InstitutionDashboard() {
                   </div>
                   <div className="md:col-span-2">
                     <label className="text-sm font-medium">Endereço</label>
-                    <p className="text-muted-foreground">{institution.address} - {institution.city}</p>
+                    <p className="text-muted-foreground">
+                      {institution.address} - {institution.city}
+                    </p>
                   </div>
                   <div className="md:col-span-2">
                     <label className="text-sm font-medium">Descrição</label>
-                    <p className="text-muted-foreground">{institution.description}</p>
+                    <p className="text-muted-foreground">
+                      {institution.description}
+                    </p>
                   </div>
                   <div className="md:col-span-2">
-                    <label className="text-sm font-medium">Políticas de Adoção</label>
-                    <p className="text-muted-foreground">{institution.policies}</p>
+                    <label className="text-sm font-medium">
+                      Políticas de Adoção
+                    </label>
+                    <p className="text-muted-foreground">
+                      {institution.policies}
+                    </p>
                   </div>
                 </div>
-                
-                <Button 
-                  variant="outline" 
+
+                <Button
+                  variant="outline"
                   className="gap-2"
                   onClick={() => setEditProfileDialogOpen(true)}
                 >
@@ -557,85 +1128,152 @@ export default function InstitutionDashboard() {
         </Tabs>
 
         {/* Edit Profile Dialog */}
-        <Dialog open={editProfileDialogOpen} onOpenChange={setEditProfileDialogOpen}>
+        <Dialog
+          open={editProfileDialogOpen}
+          onOpenChange={setEditProfileDialogOpen}
+        >
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Editar Perfil da Instituição</DialogTitle>
               <DialogDescription>
-                Atualize as informações e políticas da sua instituição
+                Atualize as informações da sua instituição (CNPJ não pode ser
+                alterado)
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-6 py-4">
-              <div>
-                <Label className="mb-3 block">Foto de Perfil</Label>
-                <ImageUpload 
-                  images={institutionAvatar} 
-                  onChange={setInstitutionAvatar}
-                  maxImages={1}
-                />
-              </div>
-
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label htmlFor="edit-name">Nome</Label>
+                  <Label htmlFor="edit-name">Nome da Instituição *</Label>
                   <Input id="edit-name" defaultValue={institution.name} />
                 </div>
                 <div>
                   <Label htmlFor="edit-cnpj">CNPJ</Label>
-                  <MaskedInput 
-                    id="edit-cnpj" 
-                    mask="cnpj"
+                  <Input
+                    id="edit-cnpj"
                     defaultValue={institution.cnpj}
+                    disabled
+                    className="bg-muted"
                   />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    CNPJ não pode ser alterado
+                  </p>
                 </div>
                 <div>
-                  <Label htmlFor="edit-email">Email</Label>
-                  <Input id="edit-email" type="email" defaultValue={institution.email} />
-                </div>
-                <div>
-                  <Label htmlFor="edit-phone">Telefone</Label>
-                  <MaskedInput 
-                    id="edit-phone" 
+                  <Label htmlFor="edit-phone">Telefone *</Label>
+                  <MaskedInput
+                    id="edit-phone"
                     mask="phone"
                     defaultValue={institution.phone}
                   />
                 </div>
                 <div>
-                  <Label htmlFor="edit-city">Cidade</Label>
+                  <Label htmlFor="edit-cep">CEP</Label>
+                  <MaskedInput
+                    id="edit-cep"
+                    mask="cep"
+                    defaultValue={institution.cep}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-street">Rua</Label>
+                  <Input id="edit-street" defaultValue={institution.street} />
+                </div>
+                <div>
+                  <Label htmlFor="edit-number">Número</Label>
+                  <Input id="edit-number" defaultValue={institution.number} />
+                </div>
+                <div>
+                  <Label htmlFor="edit-complement">Complemento</Label>
+                  <Input
+                    id="edit-complement"
+                    defaultValue={institution.complement}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-neighborhood">Bairro</Label>
+                  <Input
+                    id="edit-neighborhood"
+                    defaultValue={institution.neighborhood}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-city">Cidade *</Label>
                   <Input id="edit-city" defaultValue={institution.city} />
                 </div>
                 <div>
-                  <Label htmlFor="edit-address">Endereço</Label>
-                  <Input id="edit-address" defaultValue={institution.address} />
+                  <Label htmlFor="edit-state">Estado *</Label>
+                  <Select defaultValue={institution.state}>
+                    <SelectTrigger id="edit-state">
+                      <SelectValue placeholder="Selecione" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="AC">Acre</SelectItem>
+                      <SelectItem value="AL">Alagoas</SelectItem>
+                      <SelectItem value="AP">Amapá</SelectItem>
+                      <SelectItem value="AM">Amazonas</SelectItem>
+                      <SelectItem value="BA">Bahia</SelectItem>
+                      <SelectItem value="CE">Ceará</SelectItem>
+                      <SelectItem value="DF">Distrito Federal</SelectItem>
+                      <SelectItem value="ES">Espírito Santo</SelectItem>
+                      <SelectItem value="GO">Goiás</SelectItem>
+                      <SelectItem value="MA">Maranhão</SelectItem>
+                      <SelectItem value="MT">Mato Grosso</SelectItem>
+                      <SelectItem value="MS">Mato Grosso do Sul</SelectItem>
+                      <SelectItem value="MG">Minas Gerais</SelectItem>
+                      <SelectItem value="PA">Pará</SelectItem>
+                      <SelectItem value="PB">Paraíba</SelectItem>
+                      <SelectItem value="PR">Paraná</SelectItem>
+                      <SelectItem value="PE">Pernambuco</SelectItem>
+                      <SelectItem value="PI">Piauí</SelectItem>
+                      <SelectItem value="RJ">Rio de Janeiro</SelectItem>
+                      <SelectItem value="RN">Rio Grande do Norte</SelectItem>
+                      <SelectItem value="RS">Rio Grande do Sul</SelectItem>
+                      <SelectItem value="RO">Rondônia</SelectItem>
+                      <SelectItem value="RR">Roraima</SelectItem>
+                      <SelectItem value="SC">Santa Catarina</SelectItem>
+                      <SelectItem value="SP">São Paulo</SelectItem>
+                      <SelectItem value="SE">Sergipe</SelectItem>
+                      <SelectItem value="TO">Tocantins</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 
               <div>
-                <Label htmlFor="edit-description">Descrição</Label>
-                <Textarea 
-                  id="edit-description" 
+                <Label htmlFor="edit-description">
+                  Descrição da Instituição
+                </Label>
+                <Textarea
+                  id="edit-description"
                   defaultValue={institution.description}
                   rows={3}
+                  placeholder="Conte sobre sua instituição, missão, valores..."
                 />
               </div>
 
               <div>
                 <Label htmlFor="edit-policies">Políticas de Adoção</Label>
-                <Textarea 
-                  id="edit-policies" 
+                <Textarea
+                  id="edit-policies"
                   defaultValue={institution.policies}
                   rows={3}
+                  placeholder="Descreva suas políticas e requisitos para adoção..."
                 />
               </div>
 
-              <Button 
+              <Button
                 className="w-full"
-                onClick={() => {
-                  toast.success('Perfil atualizado com sucesso!');
-                  setEditProfileDialogOpen(false);
-                }}
+                onClick={handleUpdateProfile}
+                disabled={isUpdatingProfile}
               >
-                Salvar Alterações
+                {isUpdatingProfile ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Salvando...
+                  </>
+                ) : (
+                  "Salvar Alterações"
+                )}
               </Button>
             </div>
           </DialogContent>
@@ -651,56 +1289,252 @@ export default function InstitutionDashboard() {
               </DialogDescription>
             </DialogHeader>
             {selectedPet && (
-              <div className="space-y-6 py-4">
+              <form onSubmit={handleUpdatePet} className="space-y-6 py-4">
                 <div>
                   <Label className="mb-3 block">Fotos do Pet</Label>
-                  <ImageUpload 
-                    images={selectedPet.photos} 
-                    onChange={(images) => {}}
-                    maxImages={5}
+                  <MultipleImageUpload
+                    images={editForm.photos || []}
+                    onImagesChange={(images) =>
+                      setEditForm((prev) => ({ ...prev, photos: images }))
+                    }
+                    maxImages={10}
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <Label>Nome</Label>
-                    <Input defaultValue={selectedPet.name} />
+                    <Label htmlFor="edit-name">Nome</Label>
+                    <Input
+                      id="edit-name"
+                      value={editForm.name}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          name: e.target.value,
+                        }))
+                      }
+                      required
+                    />
                   </div>
                   <div>
-                    <Label>Idade (anos)</Label>
-                    <Input type="number" defaultValue={selectedPet.age} />
+                    <Label htmlFor="edit-age">Idade (anos)</Label>
+                    <Input
+                      id="edit-age"
+                      type="number"
+                      value={editForm.age || ""}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          age: parseInt(e.target.value) || 0,
+                        }))
+                      }
+                      min="0"
+                      max="30"
+                      required
+                    />
                   </div>
                   <div>
-                    <Label>Raça</Label>
-                    <Input defaultValue={selectedPet.breed} />
+                    <Label htmlFor="edit-breed">Raça</Label>
+                    <Input
+                      id="edit-breed"
+                      value={editForm.breed}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          breed: e.target.value,
+                        }))
+                      }
+                      required
+                    />
                   </div>
                   <div>
-                    <Label>Cidade</Label>
-                    <Input defaultValue={selectedPet.city} />
+                    <Label htmlFor="edit-species">Espécie</Label>
+                    <Select
+                      value={editForm.species}
+                      onValueChange={(value) =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          species: value as "dog" | "cat",
+                        }))
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecione a espécie" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="dog">Cão</SelectItem>
+                        <SelectItem value="cat">Gato</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-size">Porte</Label>
+                    <Select
+                      value={editForm.size}
+                      onValueChange={(value) =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          size: value as "small" | "medium" | "large",
+                        }))
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecione o porte" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="small">Pequeno</SelectItem>
+                        <SelectItem value="medium">Médio</SelectItem>
+                        <SelectItem value="large">Grande</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-gender">Sexo</Label>
+                    <Select
+                      value={editForm.gender}
+                      onValueChange={(value) =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          gender: value as "male" | "female",
+                        }))
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecione o sexo" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="male">Macho</SelectItem>
+                        <SelectItem value="female">Fêmea</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="edit-vaccinated"
+                      checked={editForm.vaccinated}
+                      onCheckedChange={(checked) =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          vaccinated: checked as boolean,
+                        }))
+                      }
+                    />
+                    <Label htmlFor="edit-vaccinated">Vacinado</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="edit-neutered"
+                      checked={editForm.neutered}
+                      onCheckedChange={(checked) =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          neutered: checked as boolean,
+                        }))
+                      }
+                    />
+                    <Label htmlFor="edit-neutered">Castrado</Label>
                   </div>
                 </div>
 
                 <div>
-                  <Label>Descrição</Label>
-                  <Textarea defaultValue={selectedPet.description} rows={4} />
+                  <Label htmlFor="edit-description">Descrição</Label>
+                  <Textarea
+                    id="edit-description"
+                    value={editForm.description}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({
+                        ...prev,
+                        description: e.target.value,
+                      }))
+                    }
+                    rows={4}
+                    placeholder="Descreva o temperamento, características especiais..."
+                    required
+                  />
                 </div>
 
-                <Button 
-                  className="w-full"
-                  onClick={() => {
-                    toast.success('Pet atualizado com sucesso!');
-                    setEditPetDialogOpen(false);
-                  }}
-                >
-                  Salvar Alterações
-                </Button>
-              </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="edit-energy">Nível de Energia</Label>
+                    <Select
+                      value={editForm.energy_level}
+                      onValueChange={(value) =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          energy_level: value as "low" | "medium" | "high",
+                        }))
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecione" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="low">Baixo</SelectItem>
+                        <SelectItem value="medium">Médio</SelectItem>
+                        <SelectItem value="high">Alto</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-sociability">Sociabilidade</Label>
+                    <Select
+                      value={editForm.sociability}
+                      onValueChange={(value) =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          sociability: value as "low" | "medium" | "high",
+                        }))
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecione" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="low">Baixa</SelectItem>
+                        <SelectItem value="medium">Média</SelectItem>
+                        <SelectItem value="high">Alta</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="flex-1"
+                    onClick={() => setEditPetDialogOpen(false)}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="flex-1"
+                    disabled={isUpdatingPet}
+                  >
+                    {isUpdatingPet ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Salvando...
+                      </>
+                    ) : (
+                      "Salvar Alterações"
+                    )}
+                  </Button>
+                </div>
+              </form>
             )}
           </DialogContent>
         </Dialog>
 
         {/* Candidates Dialog */}
-        <Dialog open={candidatesDialogOpen} onOpenChange={setCandidatesDialogOpen}>
+        <Dialog
+          open={candidatesDialogOpen}
+          onOpenChange={setCandidatesDialogOpen}
+        >
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Candidatos para {selectedPet?.name}</DialogTitle>
@@ -710,7 +1544,7 @@ export default function InstitutionDashboard() {
             </DialogHeader>
             <div className="space-y-4 py-4">
               {applications
-                .filter(app => app.petId === selectedPet?.id)
+                .filter((app) => app.petId === selectedPet?.id)
                 .map((app) => (
                   <div key={app.id} className="p-4 border rounded-lg space-y-2">
                     <div className="flex items-center justify-between">
@@ -721,7 +1555,9 @@ export default function InstitutionDashboard() {
                         </Avatar>
                         <div>
                           <p className="font-semibold">{app.adopter.name}</p>
-                          <p className="text-xs text-muted-foreground">{app.adopter.location}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {app.adopter.location}
+                          </p>
                         </div>
                       </div>
                       <CompatibilityBadge score={app.compatibility} />
@@ -742,9 +1578,9 @@ export default function InstitutionDashboard() {
                       </Button>
                     </div>
                   </div>
-                ))
-              }
-              {applications.filter(app => app.petId === selectedPet?.id).length === 0 && (
+                ))}
+              {applications.filter((app) => app.petId === selectedPet?.id)
+                .length === 0 && (
                 <p className="text-center text-muted-foreground py-8">
                   Nenhum candidato ainda
                 </p>
@@ -754,41 +1590,43 @@ export default function InstitutionDashboard() {
         </Dialog>
 
         {/* Action Dialogs */}
-        <AlertDialog open={actionType === 'approve'} onOpenChange={() => setActionType(null)}>
+        <AlertDialog
+          open={actionType === "approve"}
+          onOpenChange={() => setActionType(null)}
+        >
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Aprovar Candidatura</AlertDialogTitle>
               <AlertDialogDescription>
-                Você está prestes a aprovar esta candidatura. O adotante será notificado e poderá prosseguir com o processo de adoção.
+                Você está prestes a aprovar esta candidatura. O adotante será
+                notificado e poderá prosseguir com o processo de adoção.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancelar</AlertDialogCancel>
-              <AlertDialogAction onClick={() => {
-                toast.success('Candidatura aprovada com sucesso!');
-                setSelectedApp(null);
-              }}>
+              <AlertDialogAction onClick={handleApproveApplication}>
                 Aprovar
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
 
-        <AlertDialog open={actionType === 'reject'} onOpenChange={() => setActionType(null)}>
+        <AlertDialog
+          open={actionType === "reject"}
+          onOpenChange={() => setActionType(null)}
+        >
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Recusar Candidatura</AlertDialogTitle>
               <AlertDialogDescription>
-                Tem certeza que deseja recusar esta candidatura? O adotante será notificado.
+                Tem certeza que deseja recusar esta candidatura? O adotante será
+                notificado.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancelar</AlertDialogCancel>
-              <AlertDialogAction 
-                onClick={() => {
-                  toast.error('Candidatura recusada');
-                  setSelectedApp(null);
-                }}
+              <AlertDialogAction
+                onClick={handleRejectApplication}
                 className="bg-destructive text-destructive-foreground"
               >
                 Recusar
@@ -797,27 +1635,33 @@ export default function InstitutionDashboard() {
           </AlertDialogContent>
         </AlertDialog>
 
-        <Dialog open={actionType === 'info'} onOpenChange={() => setActionType(null)}>
+        <Dialog
+          open={actionType === "info"}
+          onOpenChange={() => setActionType(null)}
+        >
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Solicitar Mais Informações</DialogTitle>
               <DialogDescription>
-                Envie uma mensagem ao adotante solicitando informações adicionais
+                Envie uma mensagem ao adotante solicitando informações
+                adicionais
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
               <div>
                 <Label htmlFor="info-message">Mensagem</Label>
-                <Textarea 
-                  id="info-message" 
+                <Textarea
+                  id="info-message"
                   placeholder="Digite sua solicitação..."
                   rows={4}
                 />
               </div>
-              <Button 
+              <Button
                 className="w-full"
                 onClick={() => {
-                  toast.success('Solicitação enviada! O adotante será notificado.');
+                  toast.success(
+                    "Solicitação enviada! O adotante será notificado."
+                  );
                   setActionType(null);
                   setSelectedApp(null);
                 }}
