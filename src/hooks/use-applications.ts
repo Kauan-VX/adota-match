@@ -56,6 +56,8 @@ export function useApplications(type: "adopter" | "institution") {
         .eq("adopter_id", adopterData.id);
 
       if (!error && data) {
+        // Adicionar log para debug
+        console.log("Applications data (adopter):", data);
         setApplications(data);
       }
     } else {
@@ -126,9 +128,14 @@ export function useApplications(type: "adopter" | "institution") {
           },
           compatibility: 0, // Placeholder - pode ser calculado depois
           message: app.motivation || "",
+          additional_questions_requested:
+            (app as any).additional_questions_requested || false,
+          additional_questions_answered:
+            (app as any).additional_questions_answered || false,
         }));
 
-        setApplications(enrichedData);
+        console.log("Applications data (institution):", enrichedData);
+        setApplications(enrichedData as any);
       } else {
         setApplications([]);
       }

@@ -52,6 +52,7 @@ import {
   Syringe,
   Edit,
   Loader2,
+  Info,
 } from "lucide-react";
 import { calculateCompatibility } from "@/lib/utils/compatibility";
 import { Link } from "react-router-dom";
@@ -97,15 +98,26 @@ export default function AdopterDashboard() {
     loading: appsLoading,
     refetch: refetchApplications,
   } = useApplications("adopter");
-  const { notifications, markAsRead } = useNotifications();
+  const { notifications: rawNotifications, markAsRead } = useNotifications();
+
+  // Transform notifications to the format expected by NotificationsDropdown
+  const notifications = rawNotifications.map((notification) => ({
+    id: notification.id,
+    title: notification.title,
+    message: notification.message,
+    timestamp: new Date(notification.created_at).toLocaleDateString("pt-BR"),
+    read: notification.is_read,
+    type: notification.type,
+    related_id: notification.related_id,
+    petId: notification.related_id, // Para compatibilidade
+  }));
 
   const [favorites, setFavorites] = useState<string[]>([]);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [adopterAvatar, setAdopterAvatar] = useState<string[]>([]);
   const [questionsModalOpen, setQuestionsModalOpen] = useState(false);
-  const [selectedPetForQuestions, setSelectedPetForQuestions] = useState<
-    string | null
-  >(null);
+  const [selectedApplicationForQuestions, setSelectedApplicationForQuestions] =
+    useState<any>(null);
   const [filters, setFilters] = useState({
     city: "",
     breed: "",
@@ -133,6 +145,14 @@ export default function AdopterDashboard() {
     hasElderly: false,
     hasOtherPets: false,
     allergies: false,
+    // Novos campos expandidos
+    exerciseTimeAvailable: 1,
+    barkingTolerance: "media",
+    sheddingTolerance: "media",
+    adoptionReason: "",
+    socialEnvironment: "moderado",
+    hasNearbyVet: true,
+    hasPetInsurance: false,
   });
 
   // Initialize form data when adopter loads
@@ -154,6 +174,14 @@ export default function AdopterDashboard() {
         hasElderly: adopter.has_elderly || false,
         hasOtherPets: adopter.has_other_pets || false,
         allergies: adopter.allergies || false,
+        // Novos campos expandidos
+        exerciseTimeAvailable: adopter.exercise_time_available || 1,
+        barkingTolerance: adopter.barking_tolerance || "media",
+        sheddingTolerance: adopter.shedding_tolerance || "media",
+        adoptionReason: adopter.adoption_reason || "",
+        socialEnvironment: adopter.social_environment || "moderado",
+        hasNearbyVet: adopter.has_nearby_vet ?? true,
+        hasPetInsurance: adopter.has_pet_insurance || false,
       });
 
       if (adopter.profiles?.avatar_url) {
@@ -297,11 +325,17 @@ export default function AdopterDashboard() {
 
     // Se for uma notificação de perguntas adicionais, abrir o modal
     if (
-      notification?.type === "additional_info_response" &&
+      notification?.type === "additional_info_request" &&
       notification.related_id
     ) {
-      setSelectedPetForQuestions(notification.petId);
-      setQuestionsModalOpen(true);
+      // Buscar a aplicação relacionada
+      const app = applications.find(
+        (a: any) => a.id === notification.related_id
+      );
+      if (app) {
+        setSelectedApplicationForQuestions(app);
+        setQuestionsModalOpen(true);
+      }
     }
   };
 
@@ -356,6 +390,78 @@ export default function AdopterDashboard() {
     } catch (error) {
       console.error("Erro ao enviar candidatura:", error);
       toast.error("Erro inesperado ao enviar candidatura");
+    }
+  };
+
+  const handleAnswerQuestions = async (answers: Record<string, string>) => {
+    if (!selectedApplicationForQuestions) return;
+
+    try {
+      // Atualizar as respostas nas perguntas
+      const updatedQuestions =
+        selectedApplicationForQuestions.additional_questions.map((q: any) => ({
+          ...q,
+          answer: answers[q.id] || "",
+        }));
+
+      // Buscar dados da aplicação para notificar a instituição
+      const { data: appData, error: fetchError } = await supabase
+        .from("applications")
+        .select(
+          `
+          *,
+          pets!inner(
+            name,
+            institution_id,
+            institutions:institution_id(user_id)
+          )
+        `
+        )
+        .eq("id", selectedApplicationForQuestions.id)
+        .single();
+
+      if (fetchError || !appData) {
+        console.error("Erro ao buscar aplicação:", fetchError);
+        toast.error("Erro ao buscar dados da aplicação");
+        return;
+      }
+
+      const { error } = await supabase
+        .from("applications")
+        .update({
+          additional_questions: updatedQuestions,
+          additional_questions_answered: true,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", selectedApplicationForQuestions.id);
+
+      if (error) {
+        console.error("Erro ao enviar respostas:", error);
+        toast.error("Erro ao enviar respostas: " + error.message);
+        return;
+      }
+
+      // Criar notificação para a instituição
+      await supabase.from("notifications").insert({
+        user_id: appData.pets.institutions.user_id,
+        type: "additional_info_response",
+        title: "Informações Adicionais Respondidas",
+        message: `O adotante respondeu as perguntas sobre a candidatura para ${appData.pets.name}`,
+        related_id: selectedApplicationForQuestions.id,
+        is_read: false,
+      });
+
+      toast.success("Respostas enviadas com sucesso!");
+      setQuestionsModalOpen(false);
+      setSelectedApplicationForQuestions(null);
+
+      // Recarregar candidaturas
+      if (refetchApplications) {
+        refetchApplications();
+      }
+    } catch (error) {
+      console.error("Erro ao enviar respostas:", error);
+      toast.error("Erro inesperado ao enviar respostas");
     }
   };
 
@@ -790,6 +896,167 @@ export default function AdopterDashboard() {
                         </div>
                       </div>
 
+                      <Separator />
+
+                      <div className="space-y-4">
+                        <h4 className="font-semibold">
+                          Cuidados & Tolerâncias
+                        </h4>
+
+                        <div>
+                          <Label htmlFor="exerciseTimeAvailable">
+                            Tempo Disponível para Exercícios/Passeios
+                            (horas/dia)
+                          </Label>
+                          <Input
+                            id="exerciseTimeAvailable"
+                            type="number"
+                            min="0"
+                            max="8"
+                            step="0.5"
+                            value={editFormData.exerciseTimeAvailable}
+                            onChange={(e) =>
+                              setEditFormData({
+                                ...editFormData,
+                                exerciseTimeAvailable:
+                                  parseFloat(e.target.value) || 0,
+                              })
+                            }
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <Label htmlFor="barkingTolerance">
+                              Tolerância a Latidos
+                            </Label>
+                            <Select
+                              value={editFormData.barkingTolerance}
+                              onValueChange={(value) =>
+                                setEditFormData({
+                                  ...editFormData,
+                                  barkingTolerance: value,
+                                })
+                              }
+                            >
+                              <SelectTrigger id="barkingTolerance">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="baixa">Baixa</SelectItem>
+                                <SelectItem value="media">Média</SelectItem>
+                                <SelectItem value="alta">Alta</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+
+                          <div>
+                            <Label htmlFor="sheddingTolerance">
+                              Tolerância a Queda de Pelo
+                            </Label>
+                            <Select
+                              value={editFormData.sheddingTolerance}
+                              onValueChange={(value) =>
+                                setEditFormData({
+                                  ...editFormData,
+                                  sheddingTolerance: value,
+                                })
+                              }
+                            >
+                              <SelectTrigger id="sheddingTolerance">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="baixa">Baixa</SelectItem>
+                                <SelectItem value="media">Média</SelectItem>
+                                <SelectItem value="alta">Alta</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+
+                        <div>
+                          <Label htmlFor="socialEnvironment">
+                            Ambiente Social
+                          </Label>
+                          <Select
+                            value={editFormData.socialEnvironment}
+                            onValueChange={(value) =>
+                              setEditFormData({
+                                ...editFormData,
+                                socialEnvironment: value,
+                              })
+                            }
+                          >
+                            <SelectTrigger id="socialEnvironment">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="calmo">
+                                Calmo - Poucas visitas
+                              </SelectItem>
+                              <SelectItem value="moderado">
+                                Moderado - Visitas ocasionais
+                              </SelectItem>
+                              <SelectItem value="agitado">
+                                Agitado - Muitas visitas
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div>
+                          <Label htmlFor="adoptionReason">
+                            Motivo da Adoção
+                          </Label>
+                          <textarea
+                            id="adoptionReason"
+                            className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                            placeholder="Ex: Busco companhia, quero um amigo para meus filhos..."
+                            value={editFormData.adoptionReason}
+                            onChange={(e) =>
+                              setEditFormData({
+                                ...editFormData,
+                                adoptionReason: e.target.value,
+                              })
+                            }
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="flex items-center space-x-2">
+                            <Checkbox
+                              id="hasNearbyVet"
+                              checked={editFormData.hasNearbyVet}
+                              onCheckedChange={(checked) =>
+                                setEditFormData({
+                                  ...editFormData,
+                                  hasNearbyVet: !!checked,
+                                })
+                              }
+                            />
+                            <Label htmlFor="hasNearbyVet">
+                              Tenho clínica veterinária próxima
+                            </Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <Checkbox
+                              id="hasPetInsurance"
+                              checked={editFormData.hasPetInsurance}
+                              onCheckedChange={(checked) =>
+                                setEditFormData({
+                                  ...editFormData,
+                                  hasPetInsurance: !!checked,
+                                })
+                              }
+                            />
+                            <Label htmlFor="hasPetInsurance">
+                              Tenho/Pretendo plano de saúde pet
+                            </Label>
+                          </div>
+                        </div>
+                      </div>
+
                       <Button
                         className="w-full"
                         disabled={isSaving}
@@ -816,6 +1083,15 @@ export default function AdopterDashboard() {
                             has_elderly: editFormData.hasElderly,
                             has_other_pets: editFormData.hasOtherPets,
                             allergies: editFormData.allergies,
+                            // Novos campos expandidos
+                            exercise_time_available:
+                              editFormData.exerciseTimeAvailable,
+                            barking_tolerance: editFormData.barkingTolerance,
+                            shedding_tolerance: editFormData.sheddingTolerance,
+                            adoption_reason: editFormData.adoptionReason,
+                            social_environment: editFormData.socialEnvironment,
+                            has_nearby_vet: editFormData.hasNearbyVet,
+                            has_pet_insurance: editFormData.hasPetInsurance,
                           };
 
                           const result = await updateProfile(
@@ -867,37 +1143,74 @@ export default function AdopterDashboard() {
                     {applications.map((app: any) => {
                       const pet = app.pets;
                       const institution = pet?.institutions;
+                      const hasUnansweredQuestions =
+                        app.additional_questions_requested &&
+                        !app.additional_questions_answered;
 
                       return (
                         <div
                           key={app.id}
-                          className="flex items-center justify-between p-4 border rounded-lg hover:bg-muted/50 transition-colors"
+                          className="p-4 border rounded-lg hover:bg-muted/50 transition-colors space-y-3"
                         >
-                          <div className="flex items-center gap-4">
-                            <Avatar className="h-12 w-12">
-                              <AvatarImage src={pet?.photos?.[0]} />
-                              <AvatarFallback>
-                                <PawPrint className="h-6 w-6" />
-                              </AvatarFallback>
-                            </Avatar>
-                            <div>
-                              <div className="font-semibold">{pet?.name}</div>
-                              <div className="text-sm text-muted-foreground">
-                                {institution?.name}
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-4">
+                              <Avatar className="h-12 w-12">
+                                <AvatarImage src={pet?.photos?.[0]} />
+                                <AvatarFallback>
+                                  <PawPrint className="h-6 w-6" />
+                                </AvatarFallback>
+                              </Avatar>
+                              <div>
+                                <div className="font-semibold">{pet?.name}</div>
+                                <div className="text-sm text-muted-foreground">
+                                  {institution?.name}
+                                </div>
                               </div>
                             </div>
+                            <div className="flex items-center gap-3">
+                              <CompatibilityBadge
+                                score={app.compatibility_score || 0}
+                              />
+                              <Badge
+                                variant={getStatusVariant(app.status)}
+                                className="capitalize"
+                              >
+                                {getStatusLabel(app.status)}
+                              </Badge>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-3">
-                            <CompatibilityBadge
-                              score={app.compatibility_score || 0}
-                            />
-                            <Badge
-                              variant={getStatusVariant(app.status)}
-                              className="capitalize"
-                            >
-                              {getStatusLabel(app.status)}
-                            </Badge>
-                          </div>
+
+                          {/* Status de Perguntas Adicionais */}
+                          {app.additional_questions_requested && (
+                            <div className="flex items-center justify-between pt-2 border-t">
+                              <div className="flex items-center gap-2">
+                                <Badge
+                                  variant={
+                                    hasUnansweredQuestions
+                                      ? "destructive"
+                                      : "default"
+                                  }
+                                  className="gap-1"
+                                >
+                                  <Info className="h-3 w-3" />
+                                  {hasUnansweredQuestions
+                                    ? "Perguntas pendentes"
+                                    : "Perguntas respondidas"}
+                                </Badge>
+                              </div>
+                              {hasUnansweredQuestions && (
+                                <Button
+                                  size="sm"
+                                  onClick={() => {
+                                    setSelectedApplicationForQuestions(app);
+                                    setQuestionsModalOpen(true);
+                                  }}
+                                >
+                                  Responder
+                                </Button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -1213,7 +1526,16 @@ export default function AdopterDashboard() {
         </div>
       </div>
 
-      {/* Modal de Perguntas Adicionais - Removido temporariamente */}
+      {/* Modal de Perguntas Adicionais */}
+      {selectedApplicationForQuestions && (
+        <AdditionalQuestionsModal
+          open={questionsModalOpen}
+          onOpenChange={setQuestionsModalOpen}
+          petName={selectedApplicationForQuestions.pets?.name || "Pet"}
+          questions={selectedApplicationForQuestions.additional_questions || []}
+          onSubmit={handleAnswerQuestions}
+        />
+      )}
     </div>
   );
 }

@@ -9,9 +9,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { AdopterAvatar } from "@/components/ui/adopter-avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StatCard } from "@/components/ui/stat-card";
 import { CompatibilityBadge } from "@/components/ui/compatibility-badge";
+import { NotificationsDropdown } from "@/components/layout/NotificationsDropdown";
 import {
   Dialog,
   DialogContent,
@@ -66,6 +68,7 @@ import {
   Syringe,
   Home,
   Loader2,
+  Check,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -73,13 +76,36 @@ import { useAuth } from "@/hooks/use-auth";
 import { useInstitutionData } from "@/hooks/use-institution-data";
 import { usePets } from "@/hooks/use-pets";
 import { useApplications } from "@/hooks/use-applications";
+import { useNotifications } from "@/hooks/use-notifications";
+import { useBreeds } from "@/hooks/use-breeds";
 import { supabase } from "@/integrations/supabase/client";
 
 export default function InstitutionDashboard() {
   const { user } = useAuth();
   const { institution, loading: institutionLoading } = useInstitutionData();
-  const { pets, loading: petsLoading } = usePets(institution?.id);
-  const { applications, loading: appsLoading } = useApplications("institution");
+  const {
+    pets,
+    loading: petsLoading,
+    refetch: refetchPets,
+  } = usePets(institution?.id);
+  const {
+    applications,
+    loading: appsLoading,
+    refetch: refetchApplications,
+  } = useApplications("institution");
+  const { notifications: rawNotifications, markAsRead } = useNotifications();
+  const { breeds, loading: breedsLoading } = useBreeds("dog"); // Pode ser dinâmico depois
+
+  // Transform notifications to the format expected by NotificationsDropdown
+  const notifications = rawNotifications.map((notification) => ({
+    id: notification.id,
+    title: notification.title,
+    message: notification.message,
+    timestamp: new Date(notification.created_at).toLocaleDateString("pt-BR"),
+    read: notification.is_read,
+    type: notification.type,
+    related_id: notification.related_id,
+  }));
 
   const [addPetDialogOpen, setAddPetDialogOpen] = useState(false);
   const [editPetDialogOpen, setEditPetDialogOpen] = useState(false);
@@ -90,6 +116,20 @@ export default function InstitutionDashboard() {
   const [actionType, setActionType] = useState<
     "approve" | "reject" | "info" | null
   >(null);
+  const [infoMessage, setInfoMessage] = useState("");
+  const [additionalQuestions, setAdditionalQuestions] = useState<string[]>([
+    "",
+  ]);
+
+  // Estado para modal de visualização de respostas
+  const [viewAnswersDialogOpen, setViewAnswersDialogOpen] = useState(false);
+  const [selectedApplicationForAnswers, setSelectedApplicationForAnswers] =
+    useState<any>(null);
+
+  // Estado para filtro de pets
+  const [petFilter, setPetFilter] = useState<"all" | "available" | "adopted">(
+    "all"
+  );
 
   const [newPetImages, setNewPetImages] = useState<string[]>([]);
   const [institutionAvatar, setInstitutionAvatar] = useState<string[]>([]);
@@ -102,6 +142,7 @@ export default function InstitutionDashboard() {
     name: "",
     age: 0,
     breed: "",
+    breed_id: "", // Novo campo
     species: "dog" as "dog" | "cat",
     size: "medium" as "small" | "medium" | "large",
     gender: "male" as "male" | "female",
@@ -110,8 +151,36 @@ export default function InstitutionDashboard() {
     description: "",
     energy_level: "medium" as "low" | "medium" | "high",
     sociability: "medium" as "low" | "medium" | "high",
+    socialization_level: "medio" as "baixo" | "medio" | "alto", // Novo
+    training_level: "basico" as
+      | "nenhum"
+      | "basico"
+      | "intermediario"
+      | "avancado", // Novo
     photos: [] as string[],
   });
+
+  // Função para lidar com clique em notificação
+  const handleNotificationClick = async (notificationId: string) => {
+    const notification = notifications.find((n) => n.id === notificationId);
+
+    // Marcar como lida
+    markAsRead(notificationId);
+
+    // Se for notificação de resposta de perguntas, abrir modal
+    if (
+      notification?.type === "additional_info_response" &&
+      notification.related_id
+    ) {
+      const app = applications.find(
+        (a: any) => a.id === notification.related_id
+      );
+      if (app) {
+        setSelectedApplicationForAnswers(app);
+        setViewAnswersDialogOpen(true);
+      }
+    }
+  };
 
   const handleUpdateProfile = async () => {
     if (!user || !institution) {
@@ -236,6 +305,9 @@ export default function InstitutionDashboard() {
     // Validar campos obrigatórios
     const nameInput = document.getElementById("pet-name") as HTMLInputElement;
     const ageInput = document.getElementById("pet-age") as HTMLInputElement;
+    const breedSelect = document.getElementById(
+      "pet-breed"
+    ) as HTMLSelectElement;
     const sizeSelect = document.querySelector(
       '[data-testid="pet-size"]'
     ) as HTMLElement;
@@ -252,12 +324,20 @@ export default function InstitutionDashboard() {
     if (
       !nameInput?.value ||
       !ageInput?.value ||
+      !breedSelect?.value ||
       !descriptionTextarea?.value ||
       newPetImages.length === 0
     ) {
       toast.error(
         "Preencha todos os campos obrigatórios e adicione pelo menos uma foto"
       );
+      return;
+    }
+
+    // Validar breed_id
+    const breedId = breedSelect.value;
+    if (!breedId || breedId === "loading" || breedId === "none") {
+      toast.error("Por favor, selecione uma raça válida");
       return;
     }
 
@@ -268,9 +348,7 @@ export default function InstitutionDashboard() {
         institution_id: institution.id,
         name: nameInput.value,
         species: "dog", // Padrão
-        breed:
-          (document.getElementById("pet-breed") as HTMLInputElement)?.value ||
-          null,
+        breed_id: breedId, // Usar breed_id ao invés de breed
         age_years: parseInt(ageInput.value),
         age_months: 0,
         size: sizeSelect?.getAttribute("data-value") || "medio",
@@ -311,8 +389,10 @@ export default function InstitutionDashboard() {
       if (ageInput) ageInput.value = "";
       if (descriptionTextarea) descriptionTextarea.value = "";
 
-      // Recarregar pets (o hook deve fazer isso automaticamente)
-      window.location.reload();
+      // Recarregar pets usando refetch ao invés de reload
+      if (refetchPets) {
+        refetchPets();
+      }
     } catch (error) {
       console.error("Erro ao criar pet:", error);
       toast.error("Erro inesperado ao adicionar pet");
@@ -414,7 +494,27 @@ export default function InstitutionDashboard() {
     if (!selectedApp) return;
 
     try {
-      const { error } = await supabase
+      // 1. Buscar dados da aplicação aprovada para obter pet_id e adopter
+      const { data: approvedApp, error: fetchError } = await supabase
+        .from("applications")
+        .select(
+          `
+          *,
+          pet:pets!inner(id, name, institution_id),
+          adopter:adopters!inner(id, name, user_id)
+        `
+        )
+        .eq("id", selectedApp)
+        .single();
+
+      if (fetchError || !approvedApp) {
+        console.error("Erro ao buscar aplicação:", fetchError);
+        toast.error("Erro ao buscar dados da aplicação");
+        return;
+      }
+
+      // 2. Atualizar status da aplicação aprovada
+      const { error: updateError } = await supabase
         .from("applications")
         .update({
           status: "approved",
@@ -422,10 +522,93 @@ export default function InstitutionDashboard() {
         })
         .eq("id", selectedApp);
 
-      if (error) {
-        console.error("Erro ao aprovar candidatura:", error);
-        toast.error("Erro ao aprovar candidatura: " + error.message);
+      if (updateError) {
+        console.error("Erro ao aprovar candidatura:", updateError);
+        toast.error("Erro ao aprovar candidatura: " + updateError.message);
         return;
+      }
+
+      // 3. Marcar pet como adotado
+      const { error: petError } = await supabase
+        .from("pets")
+        .update({
+          adopted: true,
+          adopted_at: new Date().toISOString(),
+          adopted_by: approvedApp.adopter.id,
+        })
+        .eq("id", approvedApp.pet.id);
+
+      if (petError) {
+        console.error("Erro ao marcar pet como adotado:", petError);
+      }
+
+      // 4. Buscar todas as outras candidaturas pendentes para o mesmo pet
+      const { data: otherApps, error: otherAppsError } = await supabase
+        .from("applications")
+        .select(
+          `
+          id,
+          adopter:adopters!inner(user_id, name)
+        `
+        )
+        .eq("pet_id", approvedApp.pet.id)
+        .eq("status", "pending")
+        .neq("id", selectedApp);
+
+      if (otherAppsError) {
+        console.error("Erro ao buscar outras aplicações:", otherAppsError);
+      }
+
+      // 5. Rejeitar automaticamente outras candidaturas
+      if (otherApps && otherApps.length > 0) {
+        const otherAppIds = otherApps.map((app: any) => app.id);
+
+        const { error: rejectError } = await supabase
+          .from("applications")
+          .update({
+            status: "rejected",
+            updated_at: new Date().toISOString(),
+          })
+          .in("id", otherAppIds);
+
+        if (rejectError) {
+          console.error("Erro ao rejeitar outras candidaturas:", rejectError);
+        }
+
+        // 6. Criar notificações para os candidatos rejeitados
+        const rejectNotifications = otherApps.map((app: any) => ({
+          user_id: app.adopter.user_id,
+          type: "application_update",
+          title: "Pet já foi adotado",
+          message: `Infelizmente ${approvedApp.pet.name} já encontrou um lar. Não desanime! Continue procurando, há muitos outros pets esperando por você. ❤️`,
+          related_id: app.id,
+        }));
+
+        const { error: notifError } = await supabase
+          .from("notifications")
+          .insert(rejectNotifications);
+
+        if (notifError) {
+          console.error("Erro ao criar notificações de rejeição:", notifError);
+        }
+      }
+
+      // 7. Criar notificação carinhosa para o adotante aprovado
+      const { error: approvedNotifError } = await supabase
+        .from("notifications")
+        .insert({
+          user_id: approvedApp.adopter.user_id,
+          type: "application_update",
+          title: "🎉 Parabéns! Sua adoção foi aprovada!",
+          message: `Sua candidatura para adotar ${approvedApp.pet.name} foi aprovada! Prepare-se para receber muito amor e companheirismo. A instituição entrará em contato para os próximos passos.`,
+          related_id: selectedApp,
+        });
+
+      if (approvedNotifError) {
+        console.error(
+          "Erro ao criar notificação de aprovação:",
+          approvedNotifError
+        );
       }
 
       toast.success("Candidatura aprovada com sucesso!");
@@ -433,7 +616,12 @@ export default function InstitutionDashboard() {
       setSelectedApp(null);
 
       // Recarregar dados
-      window.location.reload();
+      if (refetchApplications) {
+        refetchApplications();
+      }
+      if (refetchPets) {
+        refetchPets();
+      }
     } catch (error) {
       console.error("Erro ao aprovar candidatura:", error);
       toast.error("Erro inesperado ao aprovar candidatura");
@@ -463,10 +651,92 @@ export default function InstitutionDashboard() {
       setSelectedApp(null);
 
       // Recarregar dados
-      window.location.reload();
+      if (refetchApplications) {
+        refetchApplications();
+      }
     } catch (error) {
       console.error("Erro ao rejeitar candidatura:", error);
       toast.error("Erro inesperado ao rejeitar candidatura");
+    }
+  };
+
+  const handleRequestMoreInfo = async () => {
+    if (!selectedApp) return;
+
+    // Filtrar perguntas vazias
+    const validQuestions = additionalQuestions.filter((q) => q.trim() !== "");
+
+    if (validQuestions.length === 0) {
+      toast.error("Por favor, adicione pelo menos uma pergunta");
+      return;
+    }
+
+    try {
+      // Buscar dados da aplicação para notificar o adotante
+      const { data: appData, error: fetchError } = await supabase
+        .from("applications")
+        .select(
+          `
+          *,
+          adopters!inner(user_id),
+          pets!inner(name)
+        `
+        )
+        .eq("id", selectedApp)
+        .single();
+
+      if (fetchError || !appData) {
+        console.error("Erro ao buscar aplicação:", fetchError);
+        toast.error("Erro ao buscar dados da aplicação");
+        return;
+      }
+
+      // Criar estrutura de perguntas
+      const questionsData = validQuestions.map((q, index) => ({
+        id: `question_${index + 1}`,
+        question: q,
+        answer: "",
+      }));
+
+      const { error } = await supabase
+        .from("applications")
+        .update({
+          additional_questions: questionsData,
+          additional_questions_requested: true,
+          additional_questions_answered: false,
+          additional_questions_requested_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", selectedApp);
+
+      if (error) {
+        console.error("Erro ao solicitar informações:", error);
+        toast.error("Erro ao solicitar informações: " + error.message);
+        return;
+      }
+
+      // Criar notificação para o adotante
+      await supabase.from("notifications").insert({
+        user_id: appData.adopters.user_id,
+        type: "additional_info_request",
+        title: "Informações Adicionais Solicitadas",
+        message: `A instituição solicitou mais informações sobre sua candidatura para ${appData.pets.name}`,
+        related_id: selectedApp,
+        is_read: false,
+      });
+
+      toast.success("Solicitação enviada! O adotante será notificado.");
+      setActionType(null);
+      setSelectedApp(null);
+      setAdditionalQuestions([""]);
+
+      // Recarregar dados
+      if (refetchApplications) {
+        refetchApplications();
+      }
+    } catch (error) {
+      console.error("Erro ao solicitar informações:", error);
+      toast.error("Erro inesperado ao solicitar informações");
     }
   };
 
@@ -549,9 +819,15 @@ export default function InstitutionDashboard() {
                 </p>
               </div>
             </div>
-            <Button variant="outline" asChild>
-              <Link to="/">Voltar</Link>
-            </Button>
+            <div className="flex items-center gap-2">
+              <NotificationsDropdown
+                notifications={notifications}
+                onMarkAsRead={handleNotificationClick}
+              />
+              <Button variant="outline" asChild>
+                <Link to="/">Voltar</Link>
+              </Button>
+            </div>
           </div>
         </div>
       </header>
@@ -618,22 +894,26 @@ export default function InstitutionDashboard() {
                       key={app.id}
                       className="flex items-start gap-4 p-4 border rounded-lg hover:bg-muted/50 transition-colors"
                     >
-                      <Avatar className="h-16 w-16">
-                        <AvatarImage src={app.adopter.avatar} />
-                        <AvatarFallback className="bg-primary text-primary-foreground text-lg">
-                          {app.adopter.name[0]}
-                        </AvatarFallback>
-                      </Avatar>
+                      <AdopterAvatar
+                        name={app.adopter.name}
+                        avatar={app.adopter.avatar}
+                        size="lg"
+                      />
 
                       <div className="flex-1 space-y-2">
                         <div className="flex items-start justify-between">
                           <div>
-                            <h3 className="font-semibold text-lg">
+                            <div className="flex items-center gap-2 mb-1">
+                              <Badge variant="secondary" className="text-xs">
+                                Adotante
+                              </Badge>
+                            </div>
+                            <h3 className="font-bold text-lg text-primary">
                               {app.adopter.name}
                             </h3>
                             <p className="text-sm text-muted-foreground">
                               Interesse em:{" "}
-                              <span className="font-medium">
+                              <span className="font-medium text-foreground">
                                 {app.pet.name}
                               </span>
                             </p>
@@ -666,6 +946,39 @@ export default function InstitutionDashboard() {
                             <Badge variant="outline">Tem outros pets</Badge>
                           )}
                         </div>
+
+                        {/* Status de Perguntas Adicionais */}
+                        {app.additional_questions_requested && (
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t">
+                            <Badge
+                              variant={
+                                app.additional_questions_answered
+                                  ? "default"
+                                  : "secondary"
+                              }
+                              className="gap-1"
+                            >
+                              <Info className="h-3 w-3" />
+                              {app.additional_questions_answered
+                                ? "Informações respondidas"
+                                : "Aguardando informações"}
+                            </Badge>
+                            {app.additional_questions_answered && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="gap-1"
+                                onClick={() => {
+                                  setSelectedApplicationForAnswers(app);
+                                  setViewAnswersDialogOpen(true);
+                                }}
+                              >
+                                <Info className="h-3 w-3" />
+                                Ver Respostas
+                              </Button>
+                            )}
+                          </div>
+                        )}
 
                         <div className="flex gap-2 pt-2">
                           <Button
@@ -766,11 +1079,29 @@ export default function InstitutionDashboard() {
                             />
                           </div>
                           <div>
-                            <Label htmlFor="pet-breed">Raça</Label>
-                            <Input
-                              id="pet-breed"
-                              placeholder="Ex: Labrador (opcional)"
-                            />
+                            <Label htmlFor="pet-breed">Raça *</Label>
+                            <Select>
+                              <SelectTrigger id="pet-breed">
+                                <SelectValue placeholder="Selecione a raça" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {breedsLoading ? (
+                                  <SelectItem value="loading" disabled>
+                                    Carregando raças...
+                                  </SelectItem>
+                                ) : breeds.length === 0 ? (
+                                  <SelectItem value="none" disabled>
+                                    Nenhuma raça disponível
+                                  </SelectItem>
+                                ) : (
+                                  breeds.map((breed) => (
+                                    <SelectItem key={breed.id} value={breed.id}>
+                                      {breed.name}
+                                    </SelectItem>
+                                  ))
+                                )}
+                              </SelectContent>
+                            </Select>
                           </div>
                           <div>
                             <Label htmlFor="pet-size">Porte *</Label>
@@ -940,111 +1271,189 @@ export default function InstitutionDashboard() {
                 </div>
               </CardHeader>
               <CardContent>
+                {/* Filtros de Pets */}
+                <div className="mb-6 flex gap-2 flex-wrap">
+                  <Button
+                    variant={petFilter === "all" ? "default" : "outline"}
+                    onClick={() => setPetFilter("all")}
+                    className="gap-2"
+                  >
+                    Todos
+                    <span className="px-2 py-0.5 bg-primary-foreground text-primary rounded-full text-xs font-semibold">
+                      {pets.length}
+                    </span>
+                  </Button>
+                  <Button
+                    variant={petFilter === "available" ? "default" : "outline"}
+                    onClick={() => setPetFilter("available")}
+                    className="gap-2"
+                  >
+                    Disponíveis
+                    <span className="px-2 py-0.5 bg-primary-foreground text-primary rounded-full text-xs font-semibold">
+                      {pets.filter((p: any) => !p.adopted).length}
+                    </span>
+                  </Button>
+                  <Button
+                    variant={petFilter === "adopted" ? "default" : "outline"}
+                    onClick={() => setPetFilter("adopted")}
+                    className="gap-2"
+                  >
+                    Adotados
+                    <span className="px-2 py-0.5 bg-primary-foreground text-primary rounded-full text-xs font-semibold">
+                      {pets.filter((p: any) => p.adopted).length}
+                    </span>
+                  </Button>
+                </div>
+
                 <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {pets.map((pet: any) => (
-                    <Card key={pet.id} className="hover-lift overflow-hidden">
-                      <Carousel className="w-full">
-                        <CarouselContent>
-                          {pet.photos.map((photo, index) => (
-                            <CarouselItem key={index}>
-                              <div className="relative h-56">
-                                <img
-                                  src={photo}
-                                  alt={`${pet.name} - foto ${index + 1}`}
-                                  className="w-full h-full object-cover"
-                                />
-                              </div>
-                            </CarouselItem>
-                          ))}
-                        </CarouselContent>
-                        {pet.photos.length > 1 && (
-                          <>
-                            <CarouselPrevious className="left-2" />
-                            <CarouselNext className="right-2" />
-                          </>
-                        )}
-                      </Carousel>
-                      <CardContent className="pt-4 space-y-3">
-                        <div>
-                          <h3 className="font-semibold text-lg">{pet.name}</h3>
-                          <p className="text-sm text-muted-foreground">
-                            {pet.age} {pet.age === 1 ? "ano" : "anos"} •{" "}
-                            {pet.breed || "SRD"}
-                          </p>
-                        </div>
-
-                        <div className="flex flex-wrap gap-1.5">
-                          <Badge
-                            variant="outline"
-                            className="text-xs capitalize"
-                          >
-                            {pet.size}
-                          </Badge>
-                          <Badge
-                            variant="outline"
-                            className="text-xs capitalize"
-                          >
-                            {pet.energy} energia
-                          </Badge>
-                          <Badge
-                            variant="outline"
-                            className="text-xs capitalize"
-                          >
-                            {pet.temperament}
-                          </Badge>
-                        </div>
-
-                        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                          {/* <div className="flex items-center gap-1">
-                            <MapPin className="h-3 w-3" />
-                            {pet.city}
-                          </div> */}
-                          {pet.castrated && (
-                            <div className="flex items-center gap-1">
-                              <Syringe className="h-3 w-3" />
-                              Castrado
+                  {pets
+                    .filter((pet: any) => {
+                      if (petFilter === "available") return !pet.adopted;
+                      if (petFilter === "adopted") return pet.adopted;
+                      return true; // "all"
+                    })
+                    .map((pet: any) => (
+                      <Card key={pet.id} className="hover-lift overflow-hidden">
+                        <Carousel className="w-full">
+                          <CarouselContent>
+                            {pet.photos.map((photo, index) => (
+                              <CarouselItem key={index}>
+                                <div className="relative h-56">
+                                  <img
+                                    src={photo}
+                                    alt={`${pet.name} - foto ${index + 1}`}
+                                    className="w-full h-full object-cover"
+                                  />
+                                </div>
+                              </CarouselItem>
+                            ))}
+                          </CarouselContent>
+                          {pet.photos.length > 1 && (
+                            <>
+                              <CarouselPrevious className="left-2" />
+                              <CarouselNext className="right-2" />
+                            </>
+                          )}
+                        </Carousel>
+                        <CardContent className="pt-4 space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1">
+                              <h3 className="font-semibold text-lg">
+                                {pet.name}
+                              </h3>
+                              <p className="text-sm text-muted-foreground">
+                                {pet.age} {pet.age === 1 ? "ano" : "anos"} •{" "}
+                                {pet.breed || "SRD"}
+                              </p>
                             </div>
-                          )}
-                        </div>
+                            {pet.adopted && (
+                              <Badge className="bg-green-600 hover:bg-green-700 text-white shrink-0">
+                                <Check className="h-3 w-3 mr-1" />
+                                Adotado
+                              </Badge>
+                            )}
+                          </div>
 
-                        <div className="flex items-center gap-2 pt-1">
-                          {pet.goodWithKids && (
-                            <Heart className="h-4 w-4 text-pink-500" />
-                          )}
-                          {pet.goodWithOtherPets && (
-                            <PawPrint className="h-4 w-4 text-blue-500" />
-                          )}
-                          {pet.adaptableToApartment && (
-                            <Home className="h-4 w-4 text-green-500" />
-                          )}
-                        </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            <Badge
+                              variant="outline"
+                              className="text-xs capitalize"
+                            >
+                              {pet.size}
+                            </Badge>
+                            <Badge
+                              variant="outline"
+                              className="text-xs capitalize"
+                            >
+                              {pet.energy} energia
+                            </Badge>
+                            <Badge
+                              variant="outline"
+                              className="text-xs capitalize"
+                            >
+                              {pet.temperament}
+                            </Badge>
+                          </div>
 
-                        <div className="flex gap-2 pt-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="flex-1 gap-1"
-                            onClick={() => handleEditPet(pet)}
-                          >
-                            <Edit className="h-3 w-3" />
-                            Editar
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="flex-1 gap-1"
-                            onClick={() => {
-                              setSelectedPet(pet);
-                              setCandidatesDialogOpen(true);
-                            }}
-                          >
-                            <Users className="h-3 w-3" />
-                            Candidatos
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
+                          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                            {pet.adopted && pet.adopted_at && (
+                              <div className="flex items-center gap-1 text-green-600">
+                                <Calendar className="h-3 w-3" />
+                                Adotado em{" "}
+                                {new Date(pet.adopted_at).toLocaleDateString(
+                                  "pt-BR"
+                                )}
+                              </div>
+                            )}
+                            {!pet.adopted && pet.castrated && (
+                              <div className="flex items-center gap-1">
+                                <Syringe className="h-3 w-3" />
+                                Castrado
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 pt-1">
+                            {pet.goodWithKids && (
+                              <Heart className="h-4 w-4 text-pink-500" />
+                            )}
+                            {pet.goodWithOtherPets && (
+                              <PawPrint className="h-4 w-4 text-blue-500" />
+                            )}
+                            {pet.adaptableToApartment && (
+                              <Home className="h-4 w-4 text-green-500" />
+                            )}
+                          </div>
+
+                          <div className="flex gap-2 pt-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="flex-1 gap-1"
+                              onClick={() => handleEditPet(pet)}
+                            >
+                              <Edit className="h-3 w-3" />
+                              Editar
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="flex-1 gap-1"
+                              onClick={() => {
+                                setSelectedPet(pet);
+                                setCandidatesDialogOpen(true);
+                              }}
+                            >
+                              <Users className="h-3 w-3" />
+                              Candidatos (
+                              {
+                                applications.filter(
+                                  (app) => app.pet && app.pet.id === pet.id
+                                ).length
+                              }
+                              )
+                            </Button>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+
+                  {pets.filter((pet: any) => {
+                    if (petFilter === "available") return !pet.adopted;
+                    if (petFilter === "adopted") return pet.adopted;
+                    return true;
+                  }).length === 0 && (
+                    <div className="col-span-full text-center py-12">
+                      <PawPrint className="h-12 w-12 mx-auto mb-4 text-muted-foreground opacity-50" />
+                      <p className="text-muted-foreground">
+                        {petFilter === "adopted"
+                          ? "Nenhum pet adotado ainda"
+                          : petFilter === "available"
+                          ? "Nenhum pet disponível"
+                          : "Nenhum pet cadastrado"}
+                      </p>
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -1544,7 +1953,7 @@ export default function InstitutionDashboard() {
             </DialogHeader>
             <div className="space-y-4 py-4">
               {applications
-                .filter((app) => app.petId === selectedPet?.id)
+                .filter((app) => app.pet && app.pet.id === selectedPet?.id)
                 .map((app) => (
                   <div key={app.id} className="p-4 border rounded-lg space-y-2">
                     <div className="flex items-center justify-between">
@@ -1560,19 +1969,43 @@ export default function InstitutionDashboard() {
                           </p>
                         </div>
                       </div>
-                      <CompatibilityBadge score={app.compatibility} />
+                      <CompatibilityBadge score={app.compatibility || 0} />
                     </div>
                     <p className="text-sm">{app.message}</p>
                     <div className="flex gap-2">
-                      <Button size="sm" className="gap-1">
+                      <Button
+                        size="sm"
+                        className="gap-1"
+                        onClick={() => {
+                          setSelectedApp(app.id);
+                          setActionType("approve");
+                        }}
+                      >
                         <CheckCircle className="h-3 w-3" />
                         Aprovar
                       </Button>
-                      <Button size="sm" variant="outline" className="gap-1">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-1"
+                        onClick={() => {
+                          setSelectedApp(app.id);
+                          setActionType("info");
+                          setInfoMessage("");
+                        }}
+                      >
                         <Info className="h-3 w-3" />
                         Mais Info
                       </Button>
-                      <Button size="sm" variant="destructive" className="gap-1">
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        className="gap-1"
+                        onClick={() => {
+                          setSelectedApp(app.id);
+                          setActionType("reject");
+                        }}
+                      >
                         <XCircle className="h-3 w-3" />
                         Recusar
                       </Button>
@@ -1637,36 +2070,171 @@ export default function InstitutionDashboard() {
 
         <Dialog
           open={actionType === "info"}
-          onOpenChange={() => setActionType(null)}
+          onOpenChange={() => {
+            setActionType(null);
+            setSelectedApp(null);
+            setAdditionalQuestions([""]);
+          }}
         >
-          <DialogContent>
+          <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>Solicitar Mais Informações</DialogTitle>
+              <DialogTitle>Solicitar Informações Adicionais</DialogTitle>
               <DialogDescription>
-                Envie uma mensagem ao adotante solicitando informações
-                adicionais
+                Crie perguntas específicas para o adotante sobre esta
+                candidatura
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
-              <div>
-                <Label htmlFor="info-message">Mensagem</Label>
-                <Textarea
-                  id="info-message"
-                  placeholder="Digite sua solicitação..."
-                  rows={4}
-                />
-              </div>
+              {additionalQuestions.map((question, index) => (
+                <div key={index} className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor={`question-${index}`}>
+                      Pergunta {index + 1}
+                    </Label>
+                    {additionalQuestions.length > 1 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          const newQuestions = additionalQuestions.filter(
+                            (_, i) => i !== index
+                          );
+                          setAdditionalQuestions(newQuestions);
+                        }}
+                      >
+                        <XCircle className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                  <Textarea
+                    id={`question-${index}`}
+                    placeholder="Ex: Você tem experiência com cães de grande porte?"
+                    rows={2}
+                    value={question}
+                    onChange={(e) => {
+                      const newQuestions = [...additionalQuestions];
+                      newQuestions[index] = e.target.value;
+                      setAdditionalQuestions(newQuestions);
+                    }}
+                  />
+                </div>
+              ))}
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full"
+                onClick={() =>
+                  setAdditionalQuestions([...additionalQuestions, ""])
+                }
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Adicionar Pergunta
+              </Button>
+
               <Button
                 className="w-full"
-                onClick={() => {
-                  toast.success(
-                    "Solicitação enviada! O adotante será notificado."
-                  );
-                  setActionType(null);
-                  setSelectedApp(null);
-                }}
+                onClick={handleRequestMoreInfo}
+                disabled={additionalQuestions.every((q) => !q.trim())}
               >
-                Enviar Solicitação
+                Enviar Perguntas
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Modal de Visualização de Respostas */}
+        <Dialog
+          open={viewAnswersDialogOpen}
+          onOpenChange={setViewAnswersDialogOpen}
+        >
+          <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Respostas do Adotante</DialogTitle>
+              <DialogDescription>
+                {selectedApplicationForAnswers && (
+                  <div className="space-y-2 mt-2">
+                    <div className="flex items-center gap-2">
+                      <Avatar className="h-8 w-8">
+                        <AvatarImage
+                          src={selectedApplicationForAnswers.adopter?.avatar}
+                        />
+                        <AvatarFallback>
+                          {selectedApplicationForAnswers.adopter?.name?.[0] ||
+                            "A"}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <p className="font-semibold text-sm">
+                          {selectedApplicationForAnswers.adopter?.name ||
+                            "Adotante"}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Interesse em:{" "}
+                          {selectedApplicationForAnswers.pet?.name || "Pet"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-6 py-4">
+              {selectedApplicationForAnswers?.additional_questions?.map(
+                (q: any, index: number) => (
+                  <div
+                    key={q.id || index}
+                    className="p-4 border rounded-lg space-y-3 bg-muted/30"
+                  >
+                    <div className="flex items-start gap-2">
+                      <Badge variant="outline" className="mt-0.5">
+                        {index + 1}
+                      </Badge>
+                      <div className="flex-1 space-y-2">
+                        <div>
+                          <Label className="text-sm font-semibold">
+                            Pergunta:
+                          </Label>
+                          <p className="text-sm text-muted-foreground mt-1">
+                            {q.question}
+                          </p>
+                        </div>
+                        <div>
+                          <Label className="text-sm font-semibold text-primary">
+                            Resposta:
+                          </Label>
+                          <p className="text-sm mt-1 bg-background p-3 rounded border">
+                            {q.answer || (
+                              <span className="text-muted-foreground italic">
+                                Ainda não respondida
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )
+              )}
+
+              {(!selectedApplicationForAnswers?.additional_questions ||
+                selectedApplicationForAnswers?.additional_questions.length ===
+                  0) && (
+                <div className="text-center py-8 text-muted-foreground">
+                  Nenhuma pergunta encontrada
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-4 border-t">
+              <Button
+                variant="outline"
+                onClick={() => setViewAnswersDialogOpen(false)}
+              >
+                Fechar
               </Button>
             </div>
           </DialogContent>

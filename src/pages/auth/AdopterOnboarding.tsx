@@ -1,24 +1,67 @@
-import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Progress } from '@/components/ui/progress';
-import { adopterOnboardingSchema, type AdopterOnboardingInput } from '@/lib/validation/schemas';
-import { Heart, ArrowLeft, ArrowRight, Check } from 'lucide-react';
-import { toast } from 'sonner';
-import { useAuth } from '@/hooks/use-auth';
-import { supabase } from '@/integrations/supabase/client';
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Progress } from "@/components/ui/progress";
+import {
+  adopterOnboardingSchema,
+  type AdopterOnboardingInput,
+} from "@/lib/validation/schemas";
+import { Heart, ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { toast } from "sonner";
+import { useAuth } from "@/hooks/use-auth";
+import { supabase } from "@/integrations/supabase/client";
 
 const STEPS = [
-  { id: 1, title: 'Moradia', fields: ['homeType', 'spaceM2'] },
-  { id: 2, title: 'Rotina', fields: ['hoursAwayPerDay', 'budget', 'hasKids', 'hasElderly', 'allergies'] },
-  { id: 3, title: 'Preferências', fields: ['preferences'] },
+  { id: 1, title: "Moradia", fields: ["homeType", "spaceM2"] },
+  {
+    id: 2,
+    title: "Rotina & Orçamento",
+    fields: ["hoursAwayPerDay", "budget", "hasKids", "hasElderly", "allergies"],
+  },
+  {
+    id: 3,
+    title: "Cuidados & Veterinário",
+    fields: [
+      "exerciseTimeAvailable",
+      "barkingTolerance",
+      "sheddingTolerance",
+      "hasNearbyVet",
+      "hasPetInsurance",
+    ],
+  },
+  {
+    id: 4,
+    title: "Motivação & Ambiente",
+    fields: ["adoptionReason", "socialEnvironment"],
+  },
+  { id: 5, title: "Preferências", fields: ["preferences"] },
 ];
 
 export default function AdopterOnboarding() {
@@ -37,6 +80,14 @@ export default function AdopterOnboarding() {
       hasElderly: false,
       allergies: false,
       budget: 300,
+      // Novos campos
+      exerciseTimeAvailable: 1,
+      barkingTolerance: "media",
+      sheddingTolerance: "media",
+      adoptionReason: "",
+      socialEnvironment: "moderado",
+      hasNearbyVet: true,
+      hasPetInsurance: false,
       preferences: {
         size: [],
         energy: [],
@@ -49,15 +100,15 @@ export default function AdopterOnboarding() {
     setIsLoading(true);
 
     if (!user) {
-      toast.error('Usuário não autenticado');
+      toast.error("Usuário não autenticado");
       setIsLoading(false);
-      navigate('/auth/login');
+      navigate("/auth/login");
       return;
     }
 
     try {
       // Determine if adopter has a yard based on home type
-      const hasYard = data.homeType === 'casa' || data.homeType === 'sitio';
+      const hasYard = data.homeType === "casa" || data.homeType === "sitio";
 
       const adopterData = {
         user_id: user.id,
@@ -70,32 +121,40 @@ export default function AdopterOnboarding() {
         has_other_pets: false,
         allergies: data.allergies,
         budget: data.budget,
+        // Novos campos expandidos
+        exercise_time_available: data.exerciseTimeAvailable,
+        barking_tolerance: data.barkingTolerance,
+        shedding_tolerance: data.sheddingTolerance,
+        adoption_reason: data.adoptionReason,
+        social_environment: data.socialEnvironment,
+        has_nearby_vet: data.hasNearbyVet,
+        has_pet_insurance: data.hasPetInsurance,
         preferred_energy: data.preferences.energy || [],
         preferred_personality: data.preferences.personality || [],
         preferred_temperament: [],
-        lifestyle: 'moderado' as const,
-        experience_level: 'basica' as const,
+        lifestyle: "moderado" as const,
+        experience_level: "basica" as const,
       };
 
       // Check if adopter profile exists
       const { data: existingAdopter } = await supabase
-        .from('adopters')
-        .select('id')
-        .eq('user_id', user.id)
+        .from("adopters")
+        .select("id")
+        .eq("user_id", user.id)
         .maybeSingle();
 
       if (existingAdopter) {
         // Update existing profile
         const { error: updateError } = await supabase
-          .from('adopters')
+          .from("adopters")
           .update(adopterData)
-          .eq('user_id', user.id);
+          .eq("user_id", user.id);
 
         if (updateError) throw updateError;
       } else {
         // Insert new profile
         const { error: insertError } = await supabase
-          .from('adopters')
+          .from("adopters")
           .insert(adopterData);
 
         if (insertError) throw insertError;
@@ -103,41 +162,39 @@ export default function AdopterOnboarding() {
 
       // Check if user already has any role
       const { data: existingRole } = await supabase
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', user.id)
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", user.id)
         .maybeSingle();
 
-      if (existingRole && existingRole.role !== 'adopter') {
+      if (existingRole && existingRole.role !== "adopter") {
         // Update existing role to adopter
         const { error: roleError } = await supabase
-          .from('user_roles')
-          .update({ role: 'adopter' })
-          .eq('user_id', user.id);
+          .from("user_roles")
+          .update({ role: "adopter" })
+          .eq("user_id", user.id);
 
         if (roleError) {
-          console.error('Erro ao atualizar role:', roleError);
+          console.error("Erro ao atualizar role:", roleError);
         }
       } else if (!existingRole) {
         // Insert role only if it doesn't exist
-        const { error: roleError } = await supabase
-          .from('user_roles')
-          .insert({
-            user_id: user.id,
-            role: 'adopter',
-          });
+        const { error: roleError } = await supabase.from("user_roles").insert({
+          user_id: user.id,
+          role: "adopter",
+        });
 
         if (roleError) {
-          console.error('Erro ao inserir role:', roleError);
+          console.error("Erro ao inserir role:", roleError);
         }
       }
 
-      toast.success('Perfil completo! Bem-vindo ao PetMatch.');
+      toast.success("Perfil completo! Bem-vindo ao PetMatch.");
       setIsLoading(false);
-      navigate('/dashboard');
+      navigate("/dashboard");
     } catch (error: any) {
-      toast.error('Erro ao salvar perfil');
-      console.error('Onboarding error:', error);
+      toast.error("Erro ao salvar perfil");
+      console.error("Onboarding error:", error);
       setIsLoading(false);
     }
   };
@@ -145,7 +202,7 @@ export default function AdopterOnboarding() {
   const nextStep = async () => {
     const currentFields = STEPS[currentStep - 1].fields;
     const isValid = await form.trigger(currentFields as any);
-    
+
     if (isValid && currentStep < STEPS.length) {
       setCurrentStep(currentStep + 1);
     }
@@ -169,14 +226,18 @@ export default function AdopterOnboarding() {
             </div>
             <CardTitle className="text-2xl">Complete seu Perfil</CardTitle>
             <CardDescription>
-              Etapa {currentStep} de {STEPS.length}: {STEPS[currentStep - 1].title}
+              Etapa {currentStep} de {STEPS.length}:{" "}
+              {STEPS[currentStep - 1].title}
             </CardDescription>
             <Progress value={progressPercent} className="mt-4" />
           </CardHeader>
 
           <CardContent>
             <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+              <form
+                onSubmit={form.handleSubmit(onSubmit)}
+                className="space-y-6"
+              >
                 {/* Step 1: Moradia */}
                 {currentStep === 1 && (
                   <div className="space-y-4 animate-fade-in">
@@ -186,16 +247,23 @@ export default function AdopterOnboarding() {
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel>Tipo de Moradia</FormLabel>
-                          <Select onValueChange={field.onChange} value={field.value}>
+                          <Select
+                            onValueChange={field.onChange}
+                            value={field.value}
+                          >
                             <FormControl>
                               <SelectTrigger>
                                 <SelectValue placeholder="Selecione" />
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              <SelectItem value="apartamento">Apartamento</SelectItem>
+                              <SelectItem value="apartamento">
+                                Apartamento
+                              </SelectItem>
                               <SelectItem value="casa">Casa</SelectItem>
-                              <SelectItem value="sitio">Sítio/Chácara</SelectItem>
+                              <SelectItem value="sitio">
+                                Sítio/Chácara
+                              </SelectItem>
                             </SelectContent>
                           </Select>
                           <FormMessage />
@@ -214,7 +282,9 @@ export default function AdopterOnboarding() {
                               type="number"
                               placeholder="80"
                               {...field}
-                              onChange={(e) => field.onChange(Number(e.target.value))}
+                              onChange={(e) =>
+                                field.onChange(Number(e.target.value))
+                              }
                             />
                           </FormControl>
                           <FormDescription>
@@ -243,7 +313,9 @@ export default function AdopterOnboarding() {
                               max="24"
                               placeholder="8"
                               {...field}
-                              onChange={(e) => field.onChange(Number(e.target.value))}
+                              onChange={(e) =>
+                                field.onChange(Number(e.target.value))
+                              }
                             />
                           </FormControl>
                           <FormDescription>
@@ -265,7 +337,9 @@ export default function AdopterOnboarding() {
                               type="number"
                               placeholder="300"
                               {...field}
-                              onChange={(e) => field.onChange(Number(e.target.value))}
+                              onChange={(e) =>
+                                field.onChange(Number(e.target.value))
+                              }
                             />
                           </FormControl>
                           <FormDescription>
@@ -334,8 +408,228 @@ export default function AdopterOnboarding() {
                   </div>
                 )}
 
-                {/* Step 3: Preferências */}
+                {/* Step 3: Cuidados & Veterinário */}
                 {currentStep === 3 && (
+                  <div className="space-y-4 animate-fade-in">
+                    <FormField
+                      control={form.control}
+                      name="exerciseTimeAvailable"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>
+                            Tempo Disponível para Exercícios/Passeios
+                            (horas/dia)
+                          </FormLabel>
+                          <FormControl>
+                            <Input
+                              type="number"
+                              min="0"
+                              max="8"
+                              step="0.5"
+                              placeholder="1"
+                              {...field}
+                              onChange={(e) =>
+                                field.onChange(Number(e.target.value))
+                              }
+                            />
+                          </FormControl>
+                          <FormDescription>
+                            Quanto tempo você pode dedicar diariamente a
+                            passeios e brincadeiras?
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="barkingTolerance"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>
+                            Tolerância a Latidos/Vocalizações
+                          </FormLabel>
+                          <Select
+                            onValueChange={field.onChange}
+                            value={field.value}
+                          >
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Selecione" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value="baixa">
+                                Baixa - Preciso de silêncio
+                              </SelectItem>
+                              <SelectItem value="media">
+                                Média - Aceito latidos ocasionais
+                              </SelectItem>
+                              <SelectItem value="alta">
+                                Alta - Não me importo com barulho
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <FormDescription>
+                            Alguns pets são mais vocais que outros
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="sheddingTolerance"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Tolerância a Queda de Pelo</FormLabel>
+                          <Select
+                            onValueChange={field.onChange}
+                            value={field.value}
+                          >
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Selecione" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value="baixa">
+                                Baixa - Prefiro raças hipoalergênicas
+                              </SelectItem>
+                              <SelectItem value="media">
+                                Média - Aceito limpeza regular
+                              </SelectItem>
+                              <SelectItem value="alta">
+                                Alta - Pelos não são problema
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <FormDescription>
+                            Considere alergias e disposição para limpeza
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <div className="space-y-3">
+                      <FormField
+                        control={form.control}
+                        name="hasNearbyVet"
+                        render={({ field }) => (
+                          <FormItem className="flex flex-row items-start space-x-3 space-y-0">
+                            <FormControl>
+                              <Checkbox
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                              />
+                            </FormControl>
+                            <div className="space-y-1 leading-none">
+                              <FormLabel>
+                                Tenho clínica veterinária próxima
+                              </FormLabel>
+                              <FormDescription>
+                                Acesso fácil a atendimento veterinário
+                              </FormDescription>
+                            </div>
+                          </FormItem>
+                        )}
+                      />
+
+                      <FormField
+                        control={form.control}
+                        name="hasPetInsurance"
+                        render={({ field }) => (
+                          <FormItem className="flex flex-row items-start space-x-3 space-y-0">
+                            <FormControl>
+                              <Checkbox
+                                checked={field.value}
+                                onCheckedChange={field.onChange}
+                              />
+                            </FormControl>
+                            <div className="space-y-1 leading-none">
+                              <FormLabel>
+                                Tenho ou pretendo contratar plano de saúde pet
+                              </FormLabel>
+                              <FormDescription>
+                                Cobertura para consultas e emergências
+                              </FormDescription>
+                            </div>
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Step 4: Motivação & Ambiente */}
+                {currentStep === 4 && (
+                  <div className="space-y-4 animate-fade-in">
+                    <FormField
+                      control={form.control}
+                      name="adoptionReason"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>
+                            Por que você quer adotar um pet?
+                          </FormLabel>
+                          <FormControl>
+                            <textarea
+                              className="flex min-h-[100px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                              placeholder="Ex: Busco companhia, quero um amigo para meus filhos, preciso de um cão de guarda, etc."
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormDescription>
+                            Nos ajuda a encontrar o pet ideal para você (10-300
+                            caracteres)
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="socialEnvironment"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Como é o Ambiente Social?</FormLabel>
+                          <Select
+                            onValueChange={field.onChange}
+                            value={field.value}
+                          >
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Selecione" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value="calmo">
+                                Calmo - Poucas visitas, rotina tranquila
+                              </SelectItem>
+                              <SelectItem value="moderado">
+                                Moderado - Visitas ocasionais
+                              </SelectItem>
+                              <SelectItem value="agitado">
+                                Agitado - Muitas visitas, saídas frequentes
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <FormDescription>
+                            Frequência de visitantes e eventos sociais
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                )}
+
+                {/* Step 5: Preferências */}
+                {currentStep === 5 && (
                   <div className="space-y-4 animate-fade-in">
                     <FormField
                       control={form.control}
@@ -344,33 +638,40 @@ export default function AdopterOnboarding() {
                         <FormItem>
                           <FormLabel>Porte Preferido</FormLabel>
                           <div className="grid grid-cols-3 gap-3">
-                            {(['pequeno', 'medio', 'grande'] as const).map((size) => (
-                              <FormField
-                                key={size}
-                                control={form.control}
-                                name="preferences.size"
-                                render={({ field }) => (
-                                  <FormItem className="flex flex-row items-start space-x-3 space-y-0">
-                                    <FormControl>
-                                      <Checkbox
-                                        checked={field.value?.includes(size)}
-                                        onCheckedChange={(checked) => {
-                                          const current = field.value || [];
-                                          return checked
-                                            ? field.onChange([...current, size])
-                                            : field.onChange(
-                                                current.filter((val) => val !== size)
-                                              );
-                                        }}
-                                      />
-                                    </FormControl>
-                                    <FormLabel className="font-normal capitalize">
-                                      {size}
-                                    </FormLabel>
-                                  </FormItem>
-                                )}
-                              />
-                            ))}
+                            {(["pequeno", "medio", "grande"] as const).map(
+                              (size) => (
+                                <FormField
+                                  key={size}
+                                  control={form.control}
+                                  name="preferences.size"
+                                  render={({ field }) => (
+                                    <FormItem className="flex flex-row items-start space-x-3 space-y-0">
+                                      <FormControl>
+                                        <Checkbox
+                                          checked={field.value?.includes(size)}
+                                          onCheckedChange={(checked) => {
+                                            const current = field.value || [];
+                                            return checked
+                                              ? field.onChange([
+                                                  ...current,
+                                                  size,
+                                                ])
+                                              : field.onChange(
+                                                  current.filter(
+                                                    (val) => val !== size
+                                                  )
+                                                );
+                                          }}
+                                        />
+                                      </FormControl>
+                                      <FormLabel className="font-normal capitalize">
+                                        {size}
+                                      </FormLabel>
+                                    </FormItem>
+                                  )}
+                                />
+                              )
+                            )}
                           </div>
                           <FormMessage />
                         </FormItem>
@@ -384,33 +685,42 @@ export default function AdopterOnboarding() {
                         <FormItem>
                           <FormLabel>Nível de Energia</FormLabel>
                           <div className="grid grid-cols-3 gap-3">
-                            {(['baixa', 'media', 'alta'] as const).map((energy) => (
-                              <FormField
-                                key={energy}
-                                control={form.control}
-                                name="preferences.energy"
-                                render={({ field }) => (
-                                  <FormItem className="flex flex-row items-start space-x-3 space-y-0">
-                                    <FormControl>
-                                      <Checkbox
-                                        checked={field.value?.includes(energy)}
-                                        onCheckedChange={(checked) => {
-                                          const current = field.value || [];
-                                          return checked
-                                            ? field.onChange([...current, energy])
-                                            : field.onChange(
-                                                current.filter((val) => val !== energy)
-                                              );
-                                        }}
-                                      />
-                                    </FormControl>
-                                    <FormLabel className="font-normal capitalize">
-                                      {energy}
-                                    </FormLabel>
-                                  </FormItem>
-                                )}
-                              />
-                            ))}
+                            {(["baixa", "media", "alta"] as const).map(
+                              (energy) => (
+                                <FormField
+                                  key={energy}
+                                  control={form.control}
+                                  name="preferences.energy"
+                                  render={({ field }) => (
+                                    <FormItem className="flex flex-row items-start space-x-3 space-y-0">
+                                      <FormControl>
+                                        <Checkbox
+                                          checked={field.value?.includes(
+                                            energy
+                                          )}
+                                          onCheckedChange={(checked) => {
+                                            const current = field.value || [];
+                                            return checked
+                                              ? field.onChange([
+                                                  ...current,
+                                                  energy,
+                                                ])
+                                              : field.onChange(
+                                                  current.filter(
+                                                    (val) => val !== energy
+                                                  )
+                                                );
+                                          }}
+                                        />
+                                      </FormControl>
+                                      <FormLabel className="font-normal capitalize">
+                                        {energy}
+                                      </FormLabel>
+                                    </FormItem>
+                                  )}
+                                />
+                              )
+                            )}
                           </div>
                           <FormMessage />
                         </FormItem>
@@ -424,7 +734,16 @@ export default function AdopterOnboarding() {
                         <FormItem>
                           <FormLabel>Personalidade</FormLabel>
                           <div className="grid grid-cols-2 gap-3">
-                            {(['calmo', 'brincalhao', 'independente', 'afetuoso', 'protetor', 'sociavel'] as const).map((personality) => (
+                            {(
+                              [
+                                "calmo",
+                                "brincalhao",
+                                "independente",
+                                "afetuoso",
+                                "protetor",
+                                "sociavel",
+                              ] as const
+                            ).map((personality) => (
                               <FormField
                                 key={personality}
                                 control={form.control}
@@ -433,13 +752,20 @@ export default function AdopterOnboarding() {
                                   <FormItem className="flex flex-row items-start space-x-3 space-y-0">
                                     <FormControl>
                                       <Checkbox
-                                        checked={field.value?.includes(personality)}
+                                        checked={field.value?.includes(
+                                          personality
+                                        )}
                                         onCheckedChange={(checked) => {
                                           const current = field.value || [];
                                           return checked
-                                            ? field.onChange([...current, personality])
+                                            ? field.onChange([
+                                                ...current,
+                                                personality,
+                                              ])
                                             : field.onChange(
-                                                current.filter((val) => val !== personality)
+                                                current.filter(
+                                                  (val) => val !== personality
+                                                )
                                               );
                                         }}
                                       />
@@ -478,7 +804,9 @@ export default function AdopterOnboarding() {
                     </Button>
                   ) : (
                     <Button type="submit" disabled={isLoading}>
-                      {isLoading ? 'Finalizando...' : (
+                      {isLoading ? (
+                        "Finalizando..."
+                      ) : (
                         <>
                           Finalizar
                           <Check className="ml-2 h-4 w-4" />
