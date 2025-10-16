@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "react-router-dom";
@@ -67,6 +67,20 @@ const STEPS = [
 export default function AdopterOnboarding() {
   const navigate = useNavigate();
   const { user } = useAuth();
+
+  // If the authenticated user is already an admin (from auth metadata), skip onboarding
+  useEffect(() => {
+    if (!user) return;
+    const roleFromAuth =
+      (user as any)?.raw_user_meta_data?.role ||
+      (user as any)?.user_metadata?.role;
+    if (roleFromAuth === "admin") {
+      toast.info(
+        "Conta de administrador detectada — redirecionando para painel admin."
+      );
+      navigate("/admin");
+    }
+  }, [user, navigate]);
   const [currentStep, setCurrentStep] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -167,17 +181,29 @@ export default function AdopterOnboarding() {
         .eq("user_id", user.id)
         .maybeSingle();
 
-      if (existingRole && existingRole.role !== "adopter") {
-        // Update existing role to adopter
-        const { error: roleError } = await supabase
-          .from("user_roles")
-          .update({ role: "adopter" })
-          .eq("user_id", user.id);
-
-        if (roleError) {
-          console.error("Erro ao atualizar role:", roleError);
+      if (existingRole) {
+        if (existingRole.role === "admin") {
+          // Do NOT overwrite admin role. Redirect to admin dashboard.
+          toast.info(
+            "Você é um administrador. Onboarding de adotante não altera sua role."
+          );
+          setIsLoading(false);
+          navigate("/admin");
+          return;
         }
-      } else if (!existingRole) {
+
+        if (existingRole.role !== "adopter") {
+          // Update existing role to adopter (only if it's not admin)
+          const { error: roleError } = await supabase
+            .from("user_roles")
+            .update({ role: "adopter" })
+            .eq("user_id", user.id);
+
+          if (roleError) {
+            console.error("Erro ao atualizar role:", roleError);
+          }
+        }
+      } else {
         // Insert role only if it doesn't exist
         const { error: roleError } = await supabase.from("user_roles").insert({
           user_id: user.id,

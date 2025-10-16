@@ -23,6 +23,13 @@ import {
 } from "@/components/ui/form";
 import { MaskedInput } from "@/components/ui/masked-input";
 import {
+  Select,
+  SelectTrigger,
+  SelectContent,
+  SelectItem,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   adopterSignupSchema,
   type AdopterSignupInput,
 } from "@/lib/validation/schemas";
@@ -56,6 +63,14 @@ export default function AdopterSignup() {
       acceptTerms: false,
     },
   });
+
+  const commonCities = [
+    "São Paulo",
+    "Rio de Janeiro",
+    "Belo Horizonte",
+    "Salvador",
+    "Curitiba",
+  ];
 
   const handleCepBlur = async () => {
     const cep = form.getValues("cep");
@@ -106,6 +121,21 @@ export default function AdopterSignup() {
     }
 
     // Create or update profile with address
+    // Before creating profile/role, check if backend already marked this user as admin
+    const { data: authUser } = await supabase.auth.getUser();
+    const metaRole =
+      (authUser?.user as any)?.raw_user_meta_data?.role ||
+      (authUser?.user as any)?.user_metadata?.role;
+
+    if (metaRole === "admin") {
+      toast.info(
+        "Conta de administrador detectada. Você será redirecionado ao painel admin."
+      );
+      setIsLoading(false);
+      navigate("/admin");
+      return;
+    }
+
     const { error: profileError } = await supabase.from("profiles").upsert(
       {
         user_id: user.id,
@@ -320,7 +350,21 @@ export default function AdopterSignup() {
                       <FormItem className="col-span-2">
                         <FormLabel>Cidade</FormLabel>
                         <FormControl>
-                          <Input placeholder="São Paulo" {...field} />
+                          <Select
+                            onValueChange={(val) => field.onChange(val)}
+                            value={field.value}
+                          >
+                            <SelectTrigger>
+                              <SelectValue placeholder="Selecione a cidade" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {commonCities.map((c) => (
+                                <SelectItem key={c} value={c}>
+                                  {c}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         </FormControl>
                         <FormMessage />
                       </FormItem>

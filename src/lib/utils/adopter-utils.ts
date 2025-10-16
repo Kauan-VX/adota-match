@@ -17,6 +17,21 @@ export type AdopterWithProfile = {
   preferred_personality: string[];
   preferred_temperament: string[];
   allergies: boolean;
+  // Novos campos expandidos
+  exercise_time_available?: number;
+  barking_tolerance?: string;
+  shedding_tolerance?: string;
+  adoption_reason?: string;
+  social_environment?: string;
+  has_nearby_vet?: boolean;
+  has_pet_insurance?: boolean;
+  // Campos de endereço que podem estar na tabela adopters também
+  cep?: string;
+  street?: string;
+  number?: string;
+  complement?: string;
+  neighborhood?: string;
+  state?: string;
   is_suspended: boolean;
   suspension_reason?: string;
   created_at: string;
@@ -40,10 +55,46 @@ export async function fetchAdopterWithProfile(
   userId: string
 ): Promise<AdopterWithProfile | null> {
   try {
-    // Get adopter data
+    // Get adopter data with all fields explicitly
     const { data: adopterData, error: adopterError } = await supabase
       .from("adopters")
-      .select("*")
+      .select(
+        `
+        id,
+        user_id,
+        home_type,
+        space_m2,
+        has_yard,
+        has_kids,
+        has_other_pets,
+        has_elderly,
+        lifestyle,
+        hours_away_per_day,
+        budget,
+        experience_level,
+        preferred_energy,
+        preferred_personality,
+        preferred_temperament,
+        allergies,
+        exercise_time_available,
+        barking_tolerance,
+        shedding_tolerance,
+        adoption_reason,
+        social_environment,
+        has_nearby_vet,
+        has_pet_insurance,
+        cep,
+        street,
+        number,
+        complement,
+        neighborhood,
+        state,
+        is_suspended,
+        suspension_reason,
+        created_at,
+        updated_at
+      `
+      )
       .eq("user_id", userId)
       .maybeSingle();
 
@@ -72,7 +123,7 @@ export async function fetchAdopterWithProfile(
 
     // Combine the data
     return {
-      ...adopterData,
+      ...(adopterData as any),
       profiles: profileData || undefined,
     };
   } catch (error) {
@@ -111,6 +162,14 @@ export async function updateAdopterProfile(
     preferred_personality?: string[];
     preferred_temperament?: string[];
     allergies?: boolean;
+    // Novos campos expandidos
+    exercise_time_available?: number;
+    barking_tolerance?: "baixa" | "media" | "alta";
+    shedding_tolerance?: "baixa" | "media" | "alta";
+    adoption_reason?: string;
+    social_environment?: "calmo" | "moderado" | "agitado";
+    has_nearby_vet?: boolean;
+    has_pet_insurance?: boolean;
   }
 ): Promise<{ success: boolean; error?: string }> {
   try {

@@ -60,8 +60,10 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { useAdopterData } from "@/hooks/use-adopter-data";
 import { usePets } from "@/hooks/use-pets";
+import { useBreeds } from "@/hooks/use-breeds";
 import { useApplications } from "@/hooks/use-applications";
 import { useNotifications } from "@/hooks/use-notifications";
+import { useCep } from "@/hooks/use-cep";
 import { supabase } from "@/integrations/supabase/client";
 
 // Função para traduzir status das candidaturas
@@ -93,12 +95,14 @@ export default function AdopterDashboard() {
   const { user } = useAuth();
   const { adopter, loading: adopterLoading, updateProfile } = useAdopterData();
   const { pets, loading: petsLoading } = usePets();
+  const { breeds, loading: breedsLoading } = useBreeds("dog");
   const {
     applications,
     loading: appsLoading,
     refetch: refetchApplications,
   } = useApplications("adopter");
   const { notifications: rawNotifications, markAsRead } = useNotifications();
+  const { fetchCep, loading: cepLoading } = useCep();
 
   // Transform notifications to the format expected by NotificationsDropdown
   const notifications = rawNotifications.map((notification) => ({
@@ -133,7 +137,15 @@ export default function AdopterDashboard() {
     name: "",
     email: "",
     phone: "",
-    location: "",
+    // Endereço completo
+    cep: "",
+    street: "",
+    number: "",
+    complement: "",
+    neighborhood: "",
+    city: "",
+    state: "",
+    // Dados do adotante
     homeType: "",
     spaceM2: 0,
     hasYard: false,
@@ -158,11 +170,41 @@ export default function AdopterDashboard() {
   // Initialize form data when adopter loads
   useEffect(() => {
     if (adopter) {
-      setEditFormData({
+      console.log("Dados do adopter carregados:", adopter);
+      console.log("Profiles:", adopter.profiles);
+      console.log("User do auth:", user);
+      console.log("Dados específicos do profile:", {
+        full_name: adopter.profiles?.full_name,
+        email: adopter.profiles?.email,
+        phone: adopter.profiles?.phone,
+        cep: adopter.profiles?.cep,
+        street: adopter.profiles?.street,
+        city: adopter.profiles?.city,
+      });
+      console.log("Novos campos:", {
+        exercise_time_available: adopter.exercise_time_available,
+        barking_tolerance: adopter.barking_tolerance,
+        shedding_tolerance: adopter.shedding_tolerance,
+        adoption_reason: adopter.adoption_reason,
+        social_environment: adopter.social_environment,
+        has_nearby_vet: adopter.has_nearby_vet,
+        has_pet_insurance: adopter.has_pet_insurance,
+      });
+
+      const formData = {
         name: adopter.profiles?.full_name || "",
         email: adopter.profiles?.email || "",
         phone: adopter.profiles?.phone || "",
-        location: adopter.profiles?.city || "",
+        // Endereço - priorizar dados do profile, depois adopter
+        cep: adopter.profiles?.cep || adopter.cep || "",
+        street: adopter.profiles?.street || adopter.street || "",
+        number: adopter.profiles?.number || adopter.number || "",
+        complement: adopter.profiles?.complement || adopter.complement || "",
+        neighborhood:
+          adopter.profiles?.neighborhood || adopter.neighborhood || "",
+        city: adopter.profiles?.city || "",
+        state: adopter.profiles?.state || adopter.state || "",
+        // Dados do adotante
         homeType: adopter.home_type || "",
         spaceM2: adopter.space_m2 || 0,
         hasYard: adopter.has_yard || false,
@@ -174,16 +216,18 @@ export default function AdopterDashboard() {
         hasElderly: adopter.has_elderly || false,
         hasOtherPets: adopter.has_other_pets || false,
         allergies: adopter.allergies || false,
-        // Novos campos expandidos
-        exerciseTimeAvailable: adopter.exercise_time_available || 1,
+        // Novos campos expandidos com fallback
+        exerciseTimeAvailable: adopter.exercise_time_available ?? 1,
         barkingTolerance: adopter.barking_tolerance || "media",
         sheddingTolerance: adopter.shedding_tolerance || "media",
         adoptionReason: adopter.adoption_reason || "",
         socialEnvironment: adopter.social_environment || "moderado",
         hasNearbyVet: adopter.has_nearby_vet ?? true,
-        hasPetInsurance: adopter.has_pet_insurance || false,
-      });
+        hasPetInsurance: adopter.has_pet_insurance ?? false,
+      };
 
+      console.log("Form data preenchido:", formData);
+      setEditFormData(formData);
       if (adopter.profiles?.avatar_url) {
         setAdopterAvatar([adopter.profiles.avatar_url]);
       } else {
@@ -228,7 +272,28 @@ export default function AdopterDashboard() {
     name: adopter.profiles?.full_name || user?.email || "Usuário",
     email: adopter.profiles?.email || user?.email || "",
     avatar: adopter.profiles?.avatar_url || "",
-    location: adopter.profiles?.city || "",
+    // Endereço completo
+    cep: adopter.profiles?.cep || adopter.cep || "",
+    street: adopter.profiles?.street || adopter.street || "",
+    number: adopter.profiles?.number || adopter.number || "",
+    complement: adopter.profiles?.complement || adopter.complement || "",
+    neighborhood: adopter.profiles?.neighborhood || adopter.neighborhood || "",
+    city: adopter.profiles?.city || "",
+    state: adopter.profiles?.state || adopter.state || "",
+    location: `${adopter.profiles?.city || ""}${
+      adopter.profiles?.state ? `, ${adopter.profiles.state}` : ""
+    }`,
+    fullAddress: [
+      adopter.profiles?.street || adopter.street,
+      adopter.profiles?.number || adopter.number,
+      adopter.profiles?.complement || adopter.complement,
+      adopter.profiles?.neighborhood || adopter.neighborhood,
+      adopter.profiles?.city,
+      adopter.profiles?.state || adopter.state,
+      adopter.profiles?.cep || adopter.cep,
+    ]
+      .filter(Boolean)
+      .join(", "),
     createdAt: adopter.created_at,
     homeType: adopter.home_type,
     spaceM2: adopter.space_m2,
@@ -247,6 +312,14 @@ export default function AdopterDashboard() {
     },
     experienceLevel: adopter.experience_level,
     lifestyle: adopter.lifestyle,
+    // Novos campos expandidos
+    exerciseTimeAvailable: adopter.exercise_time_available,
+    barkingTolerance: adopter.barking_tolerance,
+    sheddingTolerance: adopter.shedding_tolerance,
+    adoptionReason: adopter.adoption_reason,
+    socialEnvironment: adopter.social_environment,
+    hasNearbyVet: adopter.has_nearby_vet,
+    hasPetInsurance: adopter.has_pet_insurance,
   };
 
   const matches = pets
@@ -308,6 +381,8 @@ export default function AdopterDashboard() {
         ...calculateCompatibility(transformedPet, transformedAdopter),
       };
     })
+    // Mostrar apenas pets com compatibilidade >= 70%
+    .filter((m: any) => typeof m.score === "number" && m.score >= 70)
     .sort((a, b) => b.score - a.score);
 
   const toggleFavorite = (petId: string) => {
@@ -465,6 +540,23 @@ export default function AdopterDashboard() {
     }
   };
 
+  const handleCepBlur = async () => {
+    const cep = editFormData.cep;
+    if (cep && cep.length === 9) {
+      const data = await fetchCep(cep);
+      if (data) {
+        setEditFormData({
+          ...editFormData,
+          street: data.logradouro,
+          neighborhood: data.bairro,
+          city: data.localidade,
+          state: data.uf,
+          complement: data.complemento || editFormData.complement,
+        });
+      }
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -533,7 +625,14 @@ export default function AdopterDashboard() {
                 <div className="space-y-4">
                   <div className="flex items-center gap-3 text-sm">
                     <MapPin className="h-4 w-4 text-muted-foreground" />
-                    <span>{transformedAdopter.location}</span>
+                    <div className="flex flex-col">
+                      <span>{transformedAdopter.location}</span>
+                      {transformedAdopter.fullAddress && (
+                        <span className="text-xs text-muted-foreground">
+                          {transformedAdopter.fullAddress}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div className="flex items-center gap-3 text-sm">
                     <Clock className="h-4 w-4 text-muted-foreground" />
@@ -556,6 +655,24 @@ export default function AdopterDashboard() {
                         : "Sem quintal"}
                     </span>
                   </div>
+                  {/* Mostrar informações adicionais se disponíveis */}
+                  {transformedAdopter.exerciseTimeAvailable && (
+                    <div className="flex items-center gap-3 text-sm">
+                      <Clock className="h-4 w-4 text-muted-foreground" />
+                      <span>
+                        {transformedAdopter.exerciseTimeAvailable}h de
+                        exercício/dia
+                      </span>
+                    </div>
+                  )}
+                  {transformedAdopter.adoptionReason && (
+                    <div className="flex items-start gap-3 text-sm">
+                      <Heart className="h-4 w-4 text-muted-foreground mt-0.5" />
+                      <span className="line-clamp-2">
+                        {transformedAdopter.adoptionReason}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <Separator />
@@ -680,14 +797,130 @@ export default function AdopterDashboard() {
                           />
                         </div>
                         <div>
-                          <Label htmlFor="location">Localização</Label>
+                          <Label htmlFor="cep">CEP</Label>
+                          <div className="relative">
+                            <MaskedInput
+                              id="cep"
+                              mask="cep"
+                              placeholder="XXXXX-XXX"
+                              value={editFormData.cep}
+                              onChange={(e) =>
+                                setEditFormData({
+                                  ...editFormData,
+                                  cep: e.target.value,
+                                })
+                              }
+                              onBlur={handleCepBlur}
+                            />
+                            {cepLoading && (
+                              <Loader2 className="absolute right-3 top-3 h-4 w-4 animate-spin" />
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-4">
+                        <div className="col-span-2">
+                          <Label htmlFor="street">Endereço</Label>
                           <Input
-                            id="location"
-                            value={editFormData.location}
+                            id="street"
+                            placeholder="Rua, Avenida..."
+                            value={editFormData.street}
                             onChange={(e) =>
                               setEditFormData({
                                 ...editFormData,
-                                location: e.target.value,
+                                street: e.target.value,
+                              })
+                            }
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="number">Número</Label>
+                          <Input
+                            id="number"
+                            placeholder="123"
+                            value={editFormData.number}
+                            onChange={(e) =>
+                              setEditFormData({
+                                ...editFormData,
+                                number: e.target.value,
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <Label htmlFor="complement">
+                            Complemento (opcional)
+                          </Label>
+                          <Input
+                            id="complement"
+                            placeholder="Apto 101, Bloco A..."
+                            value={editFormData.complement}
+                            onChange={(e) =>
+                              setEditFormData({
+                                ...editFormData,
+                                complement: e.target.value,
+                              })
+                            }
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="neighborhood">Bairro</Label>
+                          <Input
+                            id="neighborhood"
+                            placeholder="Centro"
+                            value={editFormData.neighborhood}
+                            onChange={(e) =>
+                              setEditFormData({
+                                ...editFormData,
+                                neighborhood: e.target.value,
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-4">
+                        <div className="col-span-2">
+                          <Label htmlFor="city">Cidade</Label>
+                          <Select
+                            value={editFormData.city}
+                            onValueChange={(value) =>
+                              setEditFormData({ ...editFormData, city: value })
+                            }
+                          >
+                            <SelectTrigger id="city">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {[
+                                "São Paulo",
+                                "Rio de Janeiro",
+                                "Belo Horizonte",
+                                "Salvador",
+                                "Curitiba",
+                              ].map((c) => (
+                                <SelectItem key={c} value={c}>
+                                  {c}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div>
+                          <Label htmlFor="state">Estado</Label>
+                          <Input
+                            id="state"
+                            placeholder="SP"
+                            maxLength={2}
+                            value={editFormData.state}
+                            onChange={(e) =>
+                              setEditFormData({
+                                ...editFormData,
+                                state: e.target.value.toUpperCase(),
                               })
                             }
                           />
@@ -1067,7 +1300,14 @@ export default function AdopterDashboard() {
                             full_name: editFormData.name,
                             email: editFormData.email,
                             phone: editFormData.phone,
-                            city: editFormData.location,
+                            // Endereço completo
+                            cep: editFormData.cep,
+                            street: editFormData.street,
+                            number: editFormData.number,
+                            complement: editFormData.complement || null,
+                            neighborhood: editFormData.neighborhood,
+                            city: editFormData.city,
+                            state: editFormData.state,
                             avatar_url: adopterAvatar[0] || null,
                           };
 
@@ -1235,6 +1475,15 @@ export default function AdopterDashboard() {
                       Pets que combinam com seu perfil ordenados por
                       compatibilidade
                     </CardDescription>
+                    <div className="mt-2 text-xs text-muted-foreground">
+                      <strong>Atenção:</strong> somente pets com
+                      <span className="font-semibold">
+                        {" "}
+                        compatibilidade &gt;= 70%
+                      </span>
+                      &nbsp;são exibidos aqui. Ajuste seus filtros para ver mais
+                      resultados.
+                    </div>
                   </div>
                   <Dialog>
                     <DialogTrigger asChild>
@@ -1253,26 +1502,80 @@ export default function AdopterDashboard() {
                       <div className="space-y-6 py-4">
                         <div>
                           <Label htmlFor="filter-city">Cidade</Label>
-                          <Input
-                            id="filter-city"
-                            placeholder="Ex: São Paulo"
-                            value={filters.city}
-                            onChange={(e) =>
-                              setFilters({ ...filters, city: e.target.value })
+                          <Select
+                            onValueChange={(val) =>
+                              setFilters({
+                                ...filters,
+                                city: val === "__ALL__" ? "" : val,
+                              })
                             }
-                          />
+                            value={filters.city}
+                          >
+                            <SelectTrigger id="filter-city">
+                              <SelectValue placeholder="Selecione a cidade" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__ALL__">Todas</SelectItem>
+                              {Array.from(
+                                new Set(
+                                  // combinar: cidades dos pets, cidade do adotante e lista padrão
+                                  [
+                                    ...pets.map(
+                                      (p: any) => p.institutions?.city || ""
+                                    ),
+                                    transformedAdopter.city || "",
+                                    "São Paulo",
+                                    "Rio de Janeiro",
+                                    "Belo Horizonte",
+                                    "Salvador",
+                                    "Curitiba",
+                                  ]
+                                )
+                              )
+                                .filter(Boolean)
+                                .sort()
+                                .map((city) => (
+                                  <SelectItem key={city} value={city}>
+                                    {city}
+                                  </SelectItem>
+                                ))}
+                            </SelectContent>
+                          </Select>
                         </div>
 
                         <div>
                           <Label htmlFor="filter-breed">Raça</Label>
-                          <Input
-                            id="filter-breed"
-                            placeholder="Ex: Labrador"
-                            value={filters.breed}
-                            onChange={(e) =>
-                              setFilters({ ...filters, breed: e.target.value })
+                          <Select
+                            onValueChange={(val) =>
+                              setFilters({
+                                ...filters,
+                                breed: val === "__ALL__" ? "" : val,
+                              })
                             }
-                          />
+                            value={filters.breed}
+                          >
+                            <SelectTrigger id="filter-breed">
+                              <SelectValue placeholder="Selecione a raça" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__ALL__">Todas</SelectItem>
+                              {breedsLoading ? (
+                                <SelectItem value="loading">
+                                  Carregando...
+                                </SelectItem>
+                              ) : breeds.length === 0 ? (
+                                <SelectItem value="none">
+                                  Nenhuma raça disponível
+                                </SelectItem>
+                              ) : (
+                                breeds.map((breed: any) => (
+                                  <SelectItem key={breed.id} value={breed.name}>
+                                    {breed.name}
+                                  </SelectItem>
+                                ))
+                              )}
+                            </SelectContent>
+                          </Select>
                         </div>
 
                         <div>

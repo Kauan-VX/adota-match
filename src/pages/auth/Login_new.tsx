@@ -71,6 +71,16 @@ export default function Login() {
       return;
     }
 
+    // Fallback: check role from auth user metadata first (useful if user_roles was temporarily overwritten)
+    const metaRole =
+      (user as any)?.raw_user_meta_data?.role ||
+      (user as any)?.user_metadata?.role;
+    if (metaRole === "admin") {
+      // If metadata indicates admin, prefer that and redirect immediately
+      navigate("/admin");
+      return;
+    }
+
     // Check user role
     const { data: roleData, error: roleError } = await supabase
       .from("user_roles")

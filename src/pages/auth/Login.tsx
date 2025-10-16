@@ -69,6 +69,17 @@ export default function Login() {
       if (data.user) {
         setCurrentUser(data.user);
 
+        // Prefer role from auth metadata if present (covers case where user_roles was overwritten)
+        const metaRole =
+          (data.user as any)?.raw_user_meta_data?.role ||
+          (data.user as any)?.user_metadata?.role;
+        if (metaRole === "admin") {
+          toast.success("Login realizado com sucesso!");
+          navigate("/admin");
+          setIsLoading(false);
+          return;
+        }
+
         // Verificar role do usuário
         const { data: roleData } = await supabase
           .from("user_roles")

@@ -53,9 +53,9 @@ import {
 } from "lucide-react";
 import {
   mockPets,
+  mockInstitutionStats,
   mockInstitutions,
   mockUsers,
-  mockInstitutionStats,
 } from "@/lib/mock/seed";
 import { Link } from "react-router-dom";
 import { format } from "date-fns";
@@ -78,7 +78,10 @@ import {
 import { SendMessageModal } from "@/components/modals/SendMessageModal";
 import { SuspendAccountModal } from "@/components/modals/SuspendAccountModal";
 import { ViewPetsModal } from "@/components/modals/ViewPetsModal";
-import { useBreeds } from "@/hooks/use-breeds";
+import { useBreeds, Breed } from "@/hooks/use-breeds";
+import { useAdminUsers } from "@/hooks/use-admin-users";
+import { useInstitutions } from "@/hooks/use-institutions";
+import { useAdminAnalytics } from "@/hooks/use-admin-analytics";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -111,8 +114,122 @@ export default function AdminDashboard() {
     refetch: refetchBreeds,
   } = useBreeds();
 
-  const [selectedUser, setSelectedUser] = useState<any>(null);
-  const [selectedInstitution, setSelectedInstitution] = useState<any>(null);
+  const {
+    users: liveUsers,
+    loading: usersLoading,
+    refetch: refetchUsers,
+  } = useAdminUsers();
+  const {
+    institutions: liveInstitutions,
+    loading: institutionsLoading,
+    refetch: refetchInstitutions,
+  } = useInstitutions();
+  const {
+    metrics: liveMetrics,
+    loading: metricsLoading,
+    refetch: refetchMetrics,
+  } = useAdminAnalytics();
+
+  // cast supabase for dynamic calls (functions/tables not present in generated types)
+  // use a narrow, 'unknown'-based interface to avoid `any` in typings
+  interface PostgrestLike {
+    insert: (rows: unknown[]) => Promise<{ error?: unknown }>;
+    update: (payload: unknown) => {
+      eq: (col: string, val: unknown) => Promise<{ error?: unknown }>;
+    };
+  }
+
+  interface DBClient {
+    rpc: (
+      fn: string,
+      args?: unknown
+    ) => Promise<{ data?: unknown; error?: unknown }>;
+    from: (table: string) => PostgrestLike;
+    functions: {
+      invoke: (
+        name: string,
+        opts?: unknown
+      ) => Promise<{ data?: unknown; error?: unknown }>;
+    };
+  }
+
+  const sb = supabase as unknown as DBClient;
+
+  type AdminUser = {
+    id: string;
+    full_name?: string;
+    email?: string;
+    avatar?: string | null;
+    phone?: string | null;
+    created_at?: string | null;
+    // UI fields used in the admin panel (optional)
+    name?: string;
+    createdAt?: string;
+    applicationsInProgress?: number;
+    adoptedPets?: number;
+    street?: string;
+    number?: string | number;
+    complement?: string;
+    neighborhood?: string;
+    city?: string;
+    state?: string;
+    cep?: string;
+  };
+
+  type Institution = {
+    id: string;
+    name?: string;
+    email?: string | null;
+    phone?: string | null;
+    avatar?: string | null;
+    cnpj?: string | null;
+    city?: string | null;
+    created_at?: string | null;
+    // UI fields
+    createdAt?: string;
+    description?: string;
+    policies?: string;
+    totalPets?: number;
+    petsInValidation?: number;
+    completedAdoptions?: number;
+    street?: string;
+    number?: string | number;
+    complement?: string;
+    neighborhood?: string;
+    state?: string;
+    cep?: string;
+  };
+
+  // Breed type used in this UI which contains optional extended fields
+  type BreedUI = {
+    id?: string;
+    name?: string;
+    species?: "dog" | "cat" | "other";
+    size_category?: "pequeno" | "medio" | "grande" | string;
+    energy_level?: string | null;
+    apartment_friendly?: boolean;
+    good_with_children?: boolean;
+    good_with_other_pets?: boolean;
+    is_active?: boolean;
+    barking_level?: string;
+    health_considerations?: string;
+    lifespan_min?: number;
+    lifespan_max?: number;
+    weight_min?: number;
+    weight_max?: number;
+    origin_country?: string;
+    recognition_status?: string;
+    recommended_experience?: string;
+    care_tips?: string;
+    fun_facts?: string;
+    temperament_traits?: string[];
+    training_difficulty?: string;
+    [k: string]: unknown;
+  };
+
+  const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
+  const [selectedInstitution, setSelectedInstitution] =
+    useState<Institution | null>(null);
   const [userSearch, setUserSearch] = useState("");
   const [institutionSearch, setInstitutionSearch] = useState("");
   const [breedSearch, setBreedSearch] = useState("");
@@ -169,7 +286,7 @@ export default function AdminDashboard() {
   const [breedModal, setBreedModal] = useState<{
     open: boolean;
     mode: "create" | "edit";
-    breed?: any;
+    breed?: Breed | null;
   }>({
     open: false,
     mode: "create",
@@ -248,15 +365,24 @@ export default function AdminDashboard() {
   };
 
   const filteredUsers = useMemo(() => {
-    let filtered = mockUsers.filter(
-      (user) =>
-        user.name.toLowerCase().includes(userSearch.toLowerCase()) ||
-        user.email.toLowerCase().includes(userSearch.toLowerCase())
+    const source =
+      liveUsers ?? mockInstitutionStats /* placeholder to keep type */
+        ? liveUsers || []
+        : [];
+    const filtered = (liveUsers || []).filter((user: AdminUser) =>
+      ((user.full_name || user.email || "") as string)
+        .toLowerCase()
+        .includes(userSearch.toLowerCase())
     );
 
-    filtered.sort((a, b) => {
-      const aVal = a[userSort.field as keyof typeof a];
-      const bVal = b[userSort.field as keyof typeof b];
+    // If liveUsers is null, fallback to empty list (UI will show no users) — previously mocked data was used.
+    filtered.sort((a: AdminUser, b: AdminUser) => {
+      const aVal = (a as Record<string, unknown>)[
+        userSort.field as string
+      ] as unknown;
+      const bVal = (b as Record<string, unknown>)[
+        userSort.field as string
+      ] as unknown;
 
       if (typeof aVal === "string" && typeof bVal === "string") {
         return userSort.order === "asc"
@@ -264,16 +390,18 @@ export default function AdminDashboard() {
           : bVal.localeCompare(aVal);
       }
 
-      return userSort.order === "asc"
-        ? (aVal as number) - (bVal as number)
-        : (bVal as number) - (aVal as number);
+      const aNum = Number(aVal as unknown as number) || 0;
+      const bNum = Number(bVal as unknown as number) || 0;
+
+      return userSort.order === "asc" ? aNum - bNum : bNum - aNum;
     });
 
     return filtered;
-  }, [userSearch, userSort]);
+  }, [liveUsers, userSearch, userSort]);
 
   const institutionsWithStats = useMemo(() => {
-    return mockInstitutions.map((inst) => ({
+    const insts: Institution[] = (liveInstitutions || []) as Institution[];
+    return insts.map((inst) => ({
       ...inst,
       ...(mockInstitutionStats.find((s) => s.institutionId === inst.id) || {
         totalPets: 0,
@@ -281,19 +409,22 @@ export default function AdminDashboard() {
         completedAdoptions: 0,
       }),
     }));
-  }, []);
+  }, [liveInstitutions]);
 
   const filteredInstitutions = useMemo(() => {
-    let filtered = institutionsWithStats.filter(
-      (inst) =>
-        inst.name.toLowerCase().includes(institutionSearch.toLowerCase()) ||
-        inst.email.toLowerCase().includes(institutionSearch.toLowerCase()) ||
-        inst.cnpj.includes(institutionSearch)
+    const filtered = institutionsWithStats.filter((inst) =>
+      ((inst.name || inst.email || inst.cnpj || "") as string)
+        .toLowerCase()
+        .includes(institutionSearch.toLowerCase())
     );
 
     filtered.sort((a, b) => {
-      const aVal = a[institutionSort.field as keyof typeof a];
-      const bVal = b[institutionSort.field as keyof typeof b];
+      const aVal = (a as Record<string, unknown>)[
+        institutionSort.field as string
+      ] as unknown;
+      const bVal = (b as Record<string, unknown>)[
+        institutionSort.field as string
+      ] as unknown;
 
       if (typeof aVal === "string" && typeof bVal === "string") {
         return institutionSort.order === "asc"
@@ -301,9 +432,10 @@ export default function AdminDashboard() {
           : bVal.localeCompare(aVal);
       }
 
-      return institutionSort.order === "asc"
-        ? (aVal as number) - (bVal as number)
-        : (bVal as number) - (aVal as number);
+      const aNum = Number(aVal as unknown as number) || 0;
+      const bNum = Number(bVal as unknown as number) || 0;
+
+      return institutionSort.order === "asc" ? aNum - bNum : bNum - aNum;
     });
 
     return filtered;
@@ -365,7 +497,7 @@ export default function AdminDashboard() {
     setBreedModal({ open: true, mode: "create" });
   };
 
-  const handleEditBreed = (breed: any) => {
+  const handleEditBreed = (breed: Breed) => {
     setBreedForm({
       name: breed.name || "",
       species: breed.species || "dog",
@@ -406,8 +538,11 @@ export default function AdminDashboard() {
         return;
       }
 
+      // Build payload merging breedForm and generated IA data (if create)
+      let payload: Record<string, unknown> = { ...breedForm };
+
       if (breedModal.mode === "create") {
-        // Chamar Edge Function para completar dados via IA
+        // Call Edge Function to enrich with IA if present
         setIsGeneratingBreed(true);
         toast({
           title: "🤖 IA Trabalhando...",
@@ -415,7 +550,7 @@ export default function AdminDashboard() {
         });
 
         const { data: functionData, error: functionError } =
-          await supabase.functions.invoke("complete-breed-info", {
+          await sb.functions.invoke("complete-breed-info", {
             body: {
               breedName: breedForm.name,
               species: breedForm.species,
@@ -425,46 +560,62 @@ export default function AdminDashboard() {
         setIsGeneratingBreed(false);
 
         if (functionError) {
-          console.error("Erro ao chamar função:", functionError);
-          throw new Error("Erro ao gerar informações com IA");
+          console.warn(
+            "complete-breed-info not available or failed",
+            functionError
+          );
+        } else if (functionData?.success) {
+          payload = { ...payload, ...functionData.data };
         }
-
-        if (!functionData.success) {
-          throw new Error(functionData.error || "Erro ao processar raça");
-        }
-
-        // Inserir raça com dados completos gerados pela IA
-        const { error } = await supabase
-          .from("breeds" as any)
-          .insert([functionData.data]);
-
-        if (error) throw error;
-        toast({
-          title: "✨ Raça criada com IA!",
-          description: `${breedForm.name} cadastrada com informações completas geradas por inteligência artificial!`,
-        });
       } else {
-        // Modo edição - atualizar normalmente
-        const { error } = await supabase
-          .from("breeds" as any)
-          .update(breedForm)
-          .eq("id", breedModal.breed?.id);
-
-        if (error) throw error;
-        toast({
-          title: "Sucesso",
-          description: "Raça atualizada com sucesso!",
-        });
+        // editing: include id for upsert
+        payload = { ...payload, id: breedModal.breed?.id };
       }
+
+      // Prefer calling RPC upsert_breed for idempotent, secure upsert
+      const { data: rpcData, error: rpcError } = await sb.rpc("upsert_breed", {
+        payload,
+      });
+
+      if (rpcError) {
+        console.warn(
+          "upsert_breed RPC failed, falling back to direct insert/update:",
+          rpcError
+        );
+        if (breedModal.mode === "create") {
+          const { error } = await sb
+            .from("breeds")
+            .insert([payload] as unknown[]);
+          if (error) throw error;
+        } else {
+          const { error } = await sb
+            .from("breeds")
+            .update(breedForm as unknown)
+            .eq("id", breedModal.breed?.id);
+          if (error) throw error;
+        }
+      } else {
+        // rpcData contains the inserted/updated row
+        console.info("Breed upserted via RPC", rpcData);
+      }
+
+      toast({
+        title: "Sucesso",
+        description:
+          breedModal.mode === "create"
+            ? "Raça criada com sucesso!"
+            : "Raça atualizada com sucesso!",
+      });
 
       setBreedModal({ open: false, mode: "create" });
       refetchBreeds();
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const err = error as Error;
       console.error("Erro ao salvar raça:", error);
       setIsGeneratingBreed(false);
       toast({
         title: "Erro",
-        description: error.message,
+        description: err?.message || String(error),
         variant: "destructive",
       });
     }
@@ -475,22 +626,37 @@ export default function AdminDashboard() {
       return;
 
     try {
-      const { error } = await supabase
-        .from("breeds" as any)
-        .update({ is_active: false })
-        .eq("id", breedId);
+      // prefer RPC upsert to ensure policy-safe write
+      const payload = { id: breedId, is_active: false } as Record<
+        string,
+        unknown
+      >;
+      const { data: rpcData, error: rpcError } = await sb.rpc("upsert_breed", {
+        payload,
+      });
+      if (rpcError) {
+        console.warn(
+          "upsert_breed failed for deactivate, falling back to direct update",
+          rpcError
+        );
+        const { error } = await sb
+          .from("breeds")
+          .update({ is_active: false })
+          .eq("id", breedId);
+        if (error) throw error;
+      }
 
-      if (error) throw error;
       toast({
         title: "Sucesso",
         description: `Raça "${breedName}" desativada`,
       });
       refetchBreeds();
-    } catch (error: any) {
-      console.error("Erro ao desativar raça:", error);
+    } catch (error: unknown) {
+      const err = error as Error;
+      console.error("Erro ao desativar raça:", err);
       toast({
         title: "Erro",
-        description: error.message,
+        description: err?.message || String(error),
         variant: "destructive",
       });
     }
@@ -513,9 +679,27 @@ export default function AdminDashboard() {
                 </p>
               </div>
             </div>
-            <Button variant="outline" asChild>
-              <Link to="/">Voltar</Link>
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" asChild>
+                <Link to="/">Voltar</Link>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  refetchUsers?.();
+                  refetchInstitutions?.();
+                  refetchBreeds?.();
+                  refetchMetrics?.();
+                  toast({
+                    title: "Atualizando dados",
+                    description: "Solicitado refresh das fontes",
+                  });
+                }}
+              >
+                Atualizar
+              </Button>
+            </div>
           </div>
         </div>
       </header>
@@ -525,32 +709,57 @@ export default function AdminDashboard() {
         <div className="grid md:grid-cols-4 gap-6 mb-8">
           <StatCard
             title="Total de Usuários"
-            value={mockUsers.length}
+            value={liveUsers ? liveUsers.length : mockUsers.length}
             icon={Users}
             description="Adotantes ativos"
             trend={{ value: "+12%", isPositive: true }}
           />
           <StatCard
             title="Instituições"
-            value={mockInstitutions.length}
+            value={
+              liveInstitutions
+                ? liveInstitutions.length
+                : mockInstitutions.length
+            }
             icon={Building2}
             description="Cadastradas"
             trend={{ value: "+2", isPositive: true }}
           />
           <StatCard
             title="Pets Disponíveis"
-            value={mockPets.length}
+            value={liveMetrics?.totalPets ?? mockPets.length}
             icon={PawPrint}
             description="Para adoção"
           />
           <StatCard
             title="Adoções (Mês)"
-            value="73"
+            value={"73"}
             icon={TrendingUp}
             description="Total concluídas"
             trend={{ value: "+18%", isPositive: true }}
           />
         </div>
+
+        {(liveUsers === null || liveInstitutions === null) && (
+          <div className="mb-6">
+            <Card>
+              <CardContent>
+                <div className="flex items-center gap-3">
+                  <AlertCircle className="h-5 w-5 text-yellow-600" />
+                  <div>
+                    <div className="font-semibold">
+                      Dados ao vivo indisponíveis
+                    </div>
+                    <div className="text-sm text-muted-foreground">
+                      O painel está usando dados locais ou parciais. Clique em
+                      Atualizar para tentar novamente.
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
 
         <Tabs defaultValue="usuarios" className="space-y-6">
           <TabsList>
@@ -898,7 +1107,9 @@ export default function AdminDashboard() {
                   </div>
                   <Select
                     value={breedSpeciesFilter}
-                    onValueChange={(v: any) => setBreedSpeciesFilter(v)}
+                    onValueChange={(v: "all" | "dog" | "cat") =>
+                      setBreedSpeciesFilter(v)
+                    }
                   >
                     <SelectTrigger className="w-[180px]">
                       <SelectValue />
@@ -936,7 +1147,7 @@ export default function AdminDashboard() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {filteredBreeds.map((breed: any) => (
+                        {filteredBreeds.map((breed: Breed) => (
                           <TableRow key={breed.id}>
                             <TableCell className="font-medium">
                               {breed.name}
@@ -960,9 +1171,9 @@ export default function AdminDashboard() {
                               </Badge>
                             </TableCell>
                             <TableCell>
-                              {breed.energy_level === "baixo"
+                              {breed.energy_level === "baixa"
                                 ? "🟢 Baixa"
-                                : breed.energy_level === "medio"
+                                : breed.energy_level === "media"
                                 ? "🟡 Média"
                                 : "🔴 Alta"}
                             </TableCell>

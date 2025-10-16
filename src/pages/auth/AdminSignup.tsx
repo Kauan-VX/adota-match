@@ -62,8 +62,15 @@ export default function AdminSignup() {
         },
       });
 
-      if (authError) throw authError;
-      if (!authData.user) throw new Error("Erro ao criar usuário");
+      if (authError) {
+        console.error("Auth error:", authError);
+        throw new Error(`Erro de autenticação: ${authError.message}`);
+      }
+      if (!authData.user) {
+        throw new Error("Erro ao criar usuário - nenhum usuário retornado");
+      }
+
+      console.log("✅ Usuário criado:", authData.user.id);
 
       // 2. Criar perfil
       const { error: profileError } = await supabase.from("profiles").insert({
@@ -72,7 +79,12 @@ export default function AdminSignup() {
         email: formData.email,
       });
 
-      if (profileError) throw profileError;
+      if (profileError) {
+        console.error("Profile error:", profileError);
+        throw new Error(`Erro ao criar perfil: ${profileError.message}`);
+      }
+
+      console.log("✅ Perfil criado");
 
       // 3. Definir role como admin
       const { error: roleError } = await supabase.from("user_roles").insert({
@@ -80,7 +92,21 @@ export default function AdminSignup() {
         role: "admin",
       });
 
-      if (roleError) throw roleError;
+      if (roleError) {
+        console.error("Role error:", roleError);
+        // If RLS prevents this, instruct the operator to run the SQL in the Supabase SQL Editor
+        toast({
+          variant: "destructive",
+          title: "Erro ao definir role",
+          description:
+            roleError.code === "42501"
+              ? "Ação bloqueada por RLS. Execute o script 'CRIAR-ADMIN-PARA-UUID-<UUID>.sql' no SQL Editor do Supabase para concluir a operação."
+              : roleError.message,
+        });
+        throw new Error(`Erro ao definir role: ${roleError.message}`);
+      }
+
+      console.log("✅ Role definida como admin");
 
       toast({
         title: "✅ Admin criado com sucesso!",

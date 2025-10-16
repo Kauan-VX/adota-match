@@ -23,6 +23,13 @@ import {
 } from "@/components/ui/form";
 import { MaskedInput } from "@/components/ui/masked-input";
 import {
+  Select,
+  SelectTrigger,
+  SelectContent,
+  SelectItem,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   institutionSignupSchema,
   type InstitutionSignupInput,
 } from "@/lib/validation/schemas";
@@ -58,6 +65,14 @@ export default function InstitutionSignup() {
       acceptTerms: false,
     },
   });
+
+  const commonCities = [
+    "São Paulo",
+    "Rio de Janeiro",
+    "Belo Horizonte",
+    "Salvador",
+    "Curitiba",
+  ];
 
   const handleCepBlur = async () => {
     const cep = form.getValues("cep");
@@ -209,6 +224,21 @@ export default function InstitutionSignup() {
     }
 
     // Create user role
+    // Before creating role, check if backend already marked this user as admin
+    const { data: authUser } = await supabase.auth.getUser();
+    const metaRole =
+      (authUser?.user as any)?.raw_user_meta_data?.role ||
+      (authUser?.user as any)?.user_metadata?.role;
+
+    if (metaRole === "admin") {
+      toast.info(
+        "Conta de administrador detectada. Você será redirecionado ao painel admin."
+      );
+      setIsLoading(false);
+      navigate("/admin");
+      return;
+    }
+
     const { error: roleError } = await supabase.from("user_roles").insert({
       user_id: user.id,
       role: "institution",
@@ -419,7 +449,21 @@ export default function InstitutionSignup() {
                       <FormItem className="md:col-span-2">
                         <FormLabel>Cidade</FormLabel>
                         <FormControl>
-                          <Input placeholder="São Paulo" {...field} />
+                          <Select
+                            onValueChange={(val) => field.onChange(val)}
+                            value={field.value}
+                          >
+                            <SelectTrigger>
+                              <SelectValue placeholder="Selecione a cidade" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {commonCities.map((c) => (
+                                <SelectItem key={c} value={c}>
+                                  {c}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         </FormControl>
                         <FormMessage />
                       </FormItem>

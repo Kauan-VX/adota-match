@@ -501,7 +501,7 @@ export default function InstitutionDashboard() {
           `
           *,
           pet:pets!inner(id, name, institution_id),
-          adopter:adopters!inner(id, name, user_id)
+          adopter:adopters!inner(id, user_id)
         `
         )
         .eq("id", selectedApp)
@@ -511,6 +511,17 @@ export default function InstitutionDashboard() {
         console.error("Erro ao buscar aplicação:", fetchError);
         toast.error("Erro ao buscar dados da aplicação");
         return;
+      }
+
+      // Buscar nome do adotante
+      const { data: adopterProfile, error: profileError } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("user_id", approvedApp.adopter.user_id)
+        .single();
+
+      if (profileError) {
+        console.error("Erro ao buscar perfil do adotante:", profileError);
       }
 
       // 2. Atualizar status da aplicação aprovada
@@ -548,7 +559,7 @@ export default function InstitutionDashboard() {
         .select(
           `
           id,
-          adopter:adopters!inner(user_id, name)
+          adopter:adopters!inner(user_id)
         `
         )
         .eq("pet_id", approvedApp.pet.id)
@@ -1607,7 +1618,24 @@ export default function InstitutionDashboard() {
                 </div>
                 <div>
                   <Label htmlFor="edit-city">Cidade *</Label>
-                  <Input id="edit-city" defaultValue={institution.city} />
+                  <Select defaultValue={institution.city}>
+                    <SelectTrigger id="edit-city">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {[
+                        "São Paulo",
+                        "Rio de Janeiro",
+                        "Belo Horizonte",
+                        "Salvador",
+                        "Curitiba",
+                      ].map((c) => (
+                        <SelectItem key={c} value={c}>
+                          {c}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div>
                   <Label htmlFor="edit-state">Estado *</Label>

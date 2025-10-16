@@ -67,6 +67,57 @@ export function useBreeds(species?: "dog" | "cat" | "other") {
     };
 
     fetchBreeds();
+
+    // subscribe to realtime changes so other clients see updates immediately
+    const channel = supabase
+      .channel("public:breeds")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "breeds" },
+        (payload: any) => {
+          try {
+            const eventType =
+              payload.eventType || payload.type || payload.event;
+            const newRow = payload.new ?? payload.record ?? null;
+            const oldRow = payload.old ?? null;
+
+            if (eventType === "INSERT") {
+              if (
+                newRow.is_active &&
+                (!species || newRow.species === species)
+              ) {
+                setBreeds((prev) => {
+                  const exists = prev.find((b) => b.id === newRow.id);
+                  if (exists) return prev;
+                  return [...prev, newRow].sort((a, b) =>
+                    a.name.localeCompare(b.name)
+                  );
+                });
+              }
+            } else if (eventType === "UPDATE") {
+              setBreeds((prev) => {
+                return prev
+                  .map((b) => (b.id === newRow.id ? { ...b, ...newRow } : b))
+                  .filter((b) => (species ? b.species === species : true))
+                  .filter((b) => b.is_active);
+              });
+            } else if (eventType === "DELETE") {
+              setBreeds((prev) => prev.filter((b) => b.id !== oldRow.id));
+            }
+          } catch (e) {
+            console.error("useBreeds realtime handler error", e);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      try {
+        channel.unsubscribe();
+      } catch (e) {
+        // ignore
+      }
+    };
   }, [species]);
 
   const refetch = async () => {
