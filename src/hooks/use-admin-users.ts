@@ -41,7 +41,6 @@ export function useAdminUsers() {
         }
       } catch (fnErr) {
         // function not available or failed — fallback to direct query
-        // console.warn('admin-get-users function failed, falling back', fnErr);
       }
 
       if (!data) {

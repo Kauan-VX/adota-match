@@ -16,6 +16,10 @@ export function usePets(institutionId?: string) {
           id,
           name,
           city
+        ),
+        breeds:breed_id (
+          id,
+          name
         )
       `
       )

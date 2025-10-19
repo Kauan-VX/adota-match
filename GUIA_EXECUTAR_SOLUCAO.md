@@ -1,6 +1,7 @@
 # 🚀 Guia: Como executar a solução
 
 ## Passo 1: Abra o Supabase Console
+
 1. Acesse: https://app.supabase.com
 2. Selecione seu projeto
 3. Vá para **SQL Editor**
@@ -19,11 +20,12 @@ SET role = 'adopter'::app_role;
 Execute isto para confirmar:
 
 ```sql
-SELECT * FROM public.user_roles 
+SELECT * FROM public.user_roles
 WHERE user_id = '9150d7ac-6c25-4e36-b56c-4475488ccddd';
 ```
 
 **Resultado esperado:**
+
 ```
 user_id: 9150d7ac-6c25-4e36-b56c-4475488ccddd
 role: adopter
@@ -38,6 +40,7 @@ role: adopter
 ## ✅ Resultado final
 
 Você deve ver:
+
 - **Nome:** Kauan Vieira Xavier
 - **Email:** kauanvieiraxavierdev@gmail.com
 - **Role:** adopter ✅

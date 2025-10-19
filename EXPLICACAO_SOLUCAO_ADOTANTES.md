@@ -4,11 +4,11 @@
 
 Você tem 3 registros com o email `kauanvieiraxavierdev@gmail.com`:
 
-| ID | Nome | Email | Role | Tipo |
-|---|---|---|---|---|
-| 9150d7ac-... | Kauan Vieira Xavier | kauanvieiraxavierdev@gmail.com | **NULL** ❌ | Perfil 1 |
-| 3b5235f7-... | Kauan Vieira Xavier | kauanvieiraxavierdev@gmail.com | **NULL** ❌ | Perfil 2 |
-| 25f500ba-... | Patinhas Felizes | kauanvieiraxavierdev@gmail.com | institution ✅ | Instituição |
+| ID           | Nome                | Email                          | Role           | Tipo        |
+| ------------ | ------------------- | ------------------------------ | -------------- | ----------- |
+| 9150d7ac-... | Kauan Vieira Xavier | kauanvieiraxavierdev@gmail.com | **NULL** ❌    | Perfil 1    |
+| 3b5235f7-... | Kauan Vieira Xavier | kauanvieiraxavierdev@gmail.com | **NULL** ❌    | Perfil 2    |
+| 25f500ba-... | Patinhas Felizes    | kauanvieiraxavierdev@gmail.com | institution ✅ | Instituição |
 
 **NENHUM deles tem `role = 'adopter'`!**
 
@@ -30,7 +30,7 @@ SET role = 'adopter'::app_role;
 ### 2️⃣ Verifique se funcionou:
 
 ```sql
-SELECT * FROM public.user_roles 
+SELECT * FROM public.user_roles
 WHERE user_id = '9150d7ac-6c25-4e36-b56c-4475488ccddd';
 ```
 
@@ -39,6 +39,7 @@ Deve retornar: `role = 'adopter'`
 ### 3️⃣ Recarregue a página do Admin Dashboard
 
 A aba **"Adotantes"** deve agora mostrar:
+
 - Nome: Kauan Vieira Xavier
 - Email: kauanvieiraxavierdev@gmail.com
 - Role: adopter ✅
@@ -48,11 +49,13 @@ A aba **"Adotantes"** deve agora mostrar:
 ## 🤔 Por que isso aconteceu?
 
 Você tem múltiplas contas criadas com o mesmo email:
+
 - Provavelmente tentou criar conta 2-3 vezes
 - Cada tentativa gerou um novo `user_id`
 - Mas nenhum foi marcado como adotante
 
-**Recomendação:** 
+**Recomendação:**
+
 - Limpar as contas duplicadas
 - Ou deixar apenas uma e marcar como adotante
 

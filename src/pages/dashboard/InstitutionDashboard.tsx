@@ -137,6 +137,14 @@ export default function InstitutionDashboard() {
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
   const [isUpdatingPet, setIsUpdatingPet] = useState(false);
 
+  // Estados para controlar valores dos selects do formulário de criar pet
+  const [petFormValues, setPetFormValues] = useState({
+    breed: "",
+    size: "",
+    energy: "",
+    temperament: "",
+  });
+
   // Estado para formulário de edição de pet
   const [editForm, setEditForm] = useState({
     name: "",
@@ -151,6 +159,12 @@ export default function InstitutionDashboard() {
     description: "",
     energy_level: "medium" as "low" | "medium" | "high",
     sociability: "medium" as "low" | "medium" | "high",
+    temperament: "calmo" as
+      | "calmo"
+      | "brincalhao"
+      | "protetor"
+      | "independente"
+      | "sociavel",
     socialization_level: "medio" as "baixo" | "medio" | "alto", // Novo
     training_level: "basico" as
       | "nenhum"
@@ -305,39 +319,28 @@ export default function InstitutionDashboard() {
     // Validar campos obrigatórios
     const nameInput = document.getElementById("pet-name") as HTMLInputElement;
     const ageInput = document.getElementById("pet-age") as HTMLInputElement;
-    const breedSelect = document.getElementById(
-      "pet-breed"
-    ) as HTMLSelectElement;
-    const sizeSelect = document.querySelector(
-      '[data-testid="pet-size"]'
-    ) as HTMLElement;
-    const energySelect = document.querySelector(
-      '[data-testid="pet-energy"]'
-    ) as HTMLElement;
-    const temperamentSelect = document.querySelector(
-      '[data-testid="pet-temperament"]'
-    ) as HTMLElement;
     const descriptionTextarea = document.getElementById(
       "pet-description"
     ) as HTMLTextAreaElement;
 
+    // Log de debug
+    console.log("Validação de campos:");
+    console.log("Nome:", nameInput?.value);
+    console.log("Idade:", ageInput?.value);
+    console.log("Raça:", petFormValues.breed);
+    console.log("Descrição:", descriptionTextarea?.value);
+    console.log("Imagens:", newPetImages.length);
+
     if (
       !nameInput?.value ||
       !ageInput?.value ||
-      !breedSelect?.value ||
+      !petFormValues.breed ||
       !descriptionTextarea?.value ||
       newPetImages.length === 0
     ) {
       toast.error(
         "Preencha todos os campos obrigatórios e adicione pelo menos uma foto"
       );
-      return;
-    }
-
-    // Validar breed_id
-    const breedId = breedSelect.value;
-    if (!breedId || breedId === "loading" || breedId === "none") {
-      toast.error("Por favor, selecione uma raça válida");
       return;
     }
 
@@ -348,18 +351,13 @@ export default function InstitutionDashboard() {
         institution_id: institution.id,
         name: nameInput.value,
         species: "dog", // Padrão
-        breed_id: breedId, // Usar breed_id ao invés de breed
+        breed_id: petFormValues.breed, // Usar valor do estado (é o UUID)
         age_years: parseInt(ageInput.value),
         age_months: 0,
-        size: sizeSelect?.getAttribute("data-value") || "medio",
-        energy: energySelect?.getAttribute("data-value") || "media",
-        temperament: temperamentSelect?.getAttribute("data-value") || "calmo",
-        special_needs:
-          (
-            document.querySelector(
-              '[data-testid="pet-special-needs"]'
-            ) as HTMLElement
-          )?.getAttribute("data-value") || "nenhuma",
+        size: petFormValues.size || "medio",
+        energy: petFormValues.energy || "media",
+        temperament: petFormValues.temperament || "calmo",
+        special_needs: "nenhuma",
         good_with_kids:
           (document.getElementById("goodWithKids") as HTMLInputElement)
             ?.checked || false,
@@ -383,6 +381,7 @@ export default function InstitutionDashboard() {
       toast.success("Pet adicionado com sucesso!");
       setAddPetDialogOpen(false);
       setNewPetImages([]);
+      setPetFormValues({ breed: "", size: "", energy: "", temperament: "" });
 
       // Limpar formulário
       if (nameInput) nameInput.value = "";
@@ -403,18 +402,46 @@ export default function InstitutionDashboard() {
 
   const handleEditPet = (pet: any) => {
     setSelectedPet(pet);
+
+    // Mapear valores do banco para o formulário
+    // Os campos do banco: size (pequeno, medio, grande), energy (baixa, media, alta)
+    // Os campos do formulário usam: small/medium/large, low/medium/high
+    const sizeMap: any = {
+      pequeno: "small",
+      medio: "medium",
+      grande: "large",
+    };
+
+    const energyMap: any = {
+      baixa: "low",
+      media: "medium",
+      alta: "high",
+    };
+
+    // Usar o nome da raça do objeto breeds se disponível, caso contrário buscar o nome direto
+    let breedName = pet.breeds?.name || "";
+
+    // Se não tiver breeds?.name, tentar usar pet.breed diretamente
+    if (!breedName && pet.breed) {
+      breedName = pet.breed;
+    }
+
     setEditForm({
       name: pet.name || "",
-      age: pet.age || 0,
-      breed: pet.breed || "",
+      age: pet.age_years || pet.age || 0,
+      breed: breedName,
+      breed_id: pet.breed_id || "",
       species: pet.species || "dog",
-      size: pet.size || "medium",
+      size: sizeMap[pet.size] || "medium",
       gender: pet.gender || "male",
       vaccinated: pet.vaccinated || false,
       neutered: pet.neutered || false,
       description: pet.description || "",
-      energy_level: pet.energy_level || "medium",
+      energy_level: energyMap[pet.energy] || "medium",
       sociability: pet.sociability || "medium",
+      temperament: pet.temperament || "calmo",
+      socialization_level: pet.socialization_level || "medio",
+      training_level: pet.training_level || "basico",
       photos: pet.photos || [],
     });
     setEditPetDialogOpen(true);
@@ -447,6 +474,7 @@ export default function InstitutionDashboard() {
         .update({
           name: editForm.name,
           age_years: editForm.age,
+          breed_id: editForm.breed_id,
           breed: editForm.breed,
           species: editForm.species,
           size:
@@ -461,10 +489,12 @@ export default function InstitutionDashboard() {
               : editForm.energy_level === "medium"
               ? "media"
               : "alta",
+          temperament: editForm.temperament,
           vaccinated: editForm.vaccinated,
           neutered: editForm.neutered,
           description: editForm.description,
           photos: editForm.photos,
+          is_available: !selectedPet.adopted, // Manter disponível se não foi adotado
           updated_at: new Date().toISOString(),
         })
         .eq("id", selectedPet.id)
@@ -1049,7 +1079,31 @@ export default function InstitutionDashboard() {
                   </div>
                   <Dialog
                     open={addPetDialogOpen}
-                    onOpenChange={setAddPetDialogOpen}
+                    onOpenChange={(open) => {
+                      setAddPetDialogOpen(open);
+                      // Resetar formulário ao fechar
+                      if (!open) {
+                        setPetFormValues({
+                          breed: "",
+                          size: "",
+                          energy: "",
+                          temperament: "",
+                        });
+                        setNewPetImages([]);
+                        const nameInput = document.getElementById(
+                          "pet-name"
+                        ) as HTMLInputElement;
+                        const ageInput = document.getElementById(
+                          "pet-age"
+                        ) as HTMLInputElement;
+                        const descriptionTextarea = document.getElementById(
+                          "pet-description"
+                        ) as HTMLTextAreaElement;
+                        if (nameInput) nameInput.value = "";
+                        if (ageInput) ageInput.value = "";
+                        if (descriptionTextarea) descriptionTextarea.value = "";
+                      }
+                    }}
                   >
                     <DialogTrigger asChild>
                       <Button className="gap-2">
@@ -1091,7 +1145,15 @@ export default function InstitutionDashboard() {
                           </div>
                           <div>
                             <Label htmlFor="pet-breed">Raça *</Label>
-                            <Select>
+                            <Select
+                              value={petFormValues.breed}
+                              onValueChange={(value) =>
+                                setPetFormValues((prev) => ({
+                                  ...prev,
+                                  breed: value,
+                                }))
+                              }
+                            >
                               <SelectTrigger id="pet-breed">
                                 <SelectValue placeholder="Selecione a raça" />
                               </SelectTrigger>
@@ -1116,7 +1178,15 @@ export default function InstitutionDashboard() {
                           </div>
                           <div>
                             <Label htmlFor="pet-size">Porte *</Label>
-                            <Select>
+                            <Select
+                              value={petFormValues.size}
+                              onValueChange={(value) =>
+                                setPetFormValues((prev) => ({
+                                  ...prev,
+                                  size: value,
+                                }))
+                              }
+                            >
                               <SelectTrigger id="pet-size">
                                 <SelectValue placeholder="Selecione" />
                               </SelectTrigger>
@@ -1129,7 +1199,15 @@ export default function InstitutionDashboard() {
                           </div>
                           <div>
                             <Label htmlFor="pet-energy">Energia *</Label>
-                            <Select>
+                            <Select
+                              value={petFormValues.energy}
+                              onValueChange={(value) =>
+                                setPetFormValues((prev) => ({
+                                  ...prev,
+                                  energy: value,
+                                }))
+                              }
+                            >
                               <SelectTrigger id="pet-energy">
                                 <SelectValue placeholder="Selecione" />
                               </SelectTrigger>
@@ -1144,19 +1222,31 @@ export default function InstitutionDashboard() {
                             <Label htmlFor="pet-temperament">
                               Temperamento *
                             </Label>
-                            <Select>
+                            <Select
+                              value={petFormValues.temperament}
+                              onValueChange={(value) =>
+                                setPetFormValues((prev) => ({
+                                  ...prev,
+                                  temperament: value,
+                                }))
+                              }
+                            >
                               <SelectTrigger id="pet-temperament">
                                 <SelectValue placeholder="Selecione" />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="docil">Dócil</SelectItem>
-                                <SelectItem value="timido">Tímido</SelectItem>
-                                <SelectItem value="alerta">Alerta</SelectItem>
-                                <SelectItem value="dominante">
-                                  Dominante
+                                <SelectItem value="calmo">Calmo</SelectItem>
+                                <SelectItem value="brincalhao">
+                                  Brincalhão
                                 </SelectItem>
-                                <SelectItem value="submisso">
-                                  Submisso
+                                <SelectItem value="protetor">
+                                  Protetor
+                                </SelectItem>
+                                <SelectItem value="independente">
+                                  Independente
+                                </SelectItem>
+                                <SelectItem value="sociavel">
+                                  Sociável
                                 </SelectItem>
                               </SelectContent>
                             </Select>
@@ -1354,7 +1444,7 @@ export default function InstitutionDashboard() {
                               </h3>
                               <p className="text-sm text-muted-foreground">
                                 {pet.age} {pet.age === 1 ? "ano" : "anos"} •{" "}
-                                {pet.breed || "SRD"}
+                                {pet.breeds?.name || pet.breed || "SRD"}
                               </p>
                             </div>
                             {pet.adopted && (
@@ -1728,7 +1818,7 @@ export default function InstitutionDashboard() {
             {selectedPet && (
               <form onSubmit={handleUpdatePet} className="space-y-6 py-4">
                 <div>
-                  <Label className="mb-3 block">Fotos do Pet</Label>
+                  <Label className="mb-3 block">Fotos do Pet *</Label>
                   <MultipleImageUpload
                     images={editForm.photos || []}
                     onImagesChange={(images) =>
@@ -1740,7 +1830,7 @@ export default function InstitutionDashboard() {
 
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <Label htmlFor="edit-name">Nome</Label>
+                    <Label htmlFor="edit-name">Nome *</Label>
                     <Input
                       id="edit-name"
                       value={editForm.name}
@@ -1750,11 +1840,12 @@ export default function InstitutionDashboard() {
                           name: e.target.value,
                         }))
                       }
+                      placeholder="Ex: Rex"
                       required
                     />
                   </div>
                   <div>
-                    <Label htmlFor="edit-age">Idade (anos)</Label>
+                    <Label htmlFor="edit-age">Idade (anos) *</Label>
                     <Input
                       id="edit-age"
                       type="number"
@@ -1766,7 +1857,7 @@ export default function InstitutionDashboard() {
                         }))
                       }
                       min="0"
-                      max="30"
+                      placeholder="Ex: 2"
                       required
                     />
                   </div>
@@ -1775,37 +1866,16 @@ export default function InstitutionDashboard() {
                     <Input
                       id="edit-breed"
                       value={editForm.breed}
-                      onChange={(e) =>
-                        setEditForm((prev) => ({
-                          ...prev,
-                          breed: e.target.value,
-                        }))
-                      }
-                      required
+                      placeholder="Ex: Border Collie"
+                      disabled
+                      className="bg-muted cursor-not-allowed"
                     />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Raça não pode ser alterada
+                    </p>
                   </div>
                   <div>
-                    <Label htmlFor="edit-species">Espécie</Label>
-                    <Select
-                      value={editForm.species}
-                      onValueChange={(value) =>
-                        setEditForm((prev) => ({
-                          ...prev,
-                          species: value as "dog" | "cat",
-                        }))
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione a espécie" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="dog">Cão</SelectItem>
-                        <SelectItem value="cat">Gato</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <Label htmlFor="edit-size">Porte</Label>
+                    <Label htmlFor="edit-size">Porte *</Label>
                     <Select
                       value={editForm.size}
                       onValueChange={(value) =>
@@ -1815,8 +1885,8 @@ export default function InstitutionDashboard() {
                         }))
                       }
                     >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione o porte" />
+                      <SelectTrigger id="edit-size">
+                        <SelectValue placeholder="Selecione" />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="small">Pequeno</SelectItem>
@@ -1826,58 +1896,98 @@ export default function InstitutionDashboard() {
                     </Select>
                   </div>
                   <div>
-                    <Label htmlFor="edit-gender">Sexo</Label>
+                    <Label htmlFor="edit-energy">Energia *</Label>
                     <Select
-                      value={editForm.gender}
+                      value={
+                        editForm.energy_level === "low"
+                          ? "baixa"
+                          : editForm.energy_level === "medium"
+                          ? "media"
+                          : "alta"
+                      }
                       onValueChange={(value) =>
                         setEditForm((prev) => ({
                           ...prev,
-                          gender: value as "male" | "female",
+                          energy_level:
+                            value === "baixa"
+                              ? "low"
+                              : value === "media"
+                              ? "medium"
+                              : "high",
                         }))
                       }
                     >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione o sexo" />
+                      <SelectTrigger id="edit-energy">
+                        <SelectValue placeholder="Selecione" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="male">Macho</SelectItem>
-                        <SelectItem value="female">Fêmea</SelectItem>
+                        <SelectItem value="baixa">Baixa</SelectItem>
+                        <SelectItem value="media">Média</SelectItem>
+                        <SelectItem value="alta">Alta</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="edit-temperament">Temperamento *</Label>
+                    <Select
+                      value={editForm.description ? "" : "calmo"}
+                      onValueChange={(value) =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          temperament: value,
+                        }))
+                      }
+                    >
+                      <SelectTrigger id="edit-temperament">
+                        <SelectValue placeholder="Selecione" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="calmo">Calmo</SelectItem>
+                        <SelectItem value="brincalhao">Brincalhão</SelectItem>
+                        <SelectItem value="protetor">Protetor</SelectItem>
+                        <SelectItem value="independente">
+                          Independente
+                        </SelectItem>
+                        <SelectItem value="sociavel">Sociável</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="flex items-center space-x-2">
-                    <Checkbox
-                      id="edit-vaccinated"
-                      checked={editForm.vaccinated}
-                      onCheckedChange={(checked) =>
-                        setEditForm((prev) => ({
-                          ...prev,
-                          vaccinated: checked as boolean,
-                        }))
-                      }
-                    />
-                    <Label htmlFor="edit-vaccinated">Vacinado</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <Checkbox
-                      id="edit-neutered"
-                      checked={editForm.neutered}
-                      onCheckedChange={(checked) =>
-                        setEditForm((prev) => ({
-                          ...prev,
-                          neutered: checked as boolean,
-                        }))
-                      }
-                    />
-                    <Label htmlFor="edit-neutered">Castrado</Label>
+                <div>
+                  <Label className="mb-2 block">Características *</Label>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="flex items-center space-x-2">
+                      <Checkbox
+                        id="edit-vaccinated"
+                        checked={editForm.vaccinated}
+                        onCheckedChange={(checked) =>
+                          setEditForm((prev) => ({
+                            ...prev,
+                            vaccinated: checked as boolean,
+                          }))
+                        }
+                      />
+                      <Label htmlFor="edit-vaccinated">Vacinado</Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <Checkbox
+                        id="edit-neutered"
+                        checked={editForm.neutered}
+                        onCheckedChange={(checked) =>
+                          setEditForm((prev) => ({
+                            ...prev,
+                            neutered: checked as boolean,
+                          }))
+                        }
+                      />
+                      <Label htmlFor="edit-neutered">Castrado</Label>
+                    </div>
                   </div>
                 </div>
 
                 <div>
-                  <Label htmlFor="edit-description">Descrição</Label>
+                  <Label htmlFor="edit-description">Descrição *</Label>
                   <Textarea
                     id="edit-description"
                     value={editForm.description}
@@ -1887,81 +1997,26 @@ export default function InstitutionDashboard() {
                         description: e.target.value,
                       }))
                     }
+                    placeholder="Conte a história do pet, seu comportamento, necessidades especiais..."
                     rows={4}
-                    placeholder="Descreva o temperamento, características especiais..."
                     required
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label htmlFor="edit-energy">Nível de Energia</Label>
-                    <Select
-                      value={editForm.energy_level}
-                      onValueChange={(value) =>
-                        setEditForm((prev) => ({
-                          ...prev,
-                          energy_level: value as "low" | "medium" | "high",
-                        }))
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="low">Baixo</SelectItem>
-                        <SelectItem value="medium">Médio</SelectItem>
-                        <SelectItem value="high">Alto</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <Label htmlFor="edit-sociability">Sociabilidade</Label>
-                    <Select
-                      value={editForm.sociability}
-                      onValueChange={(value) =>
-                        setEditForm((prev) => ({
-                          ...prev,
-                          sociability: value as "low" | "medium" | "high",
-                        }))
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="low">Baixa</SelectItem>
-                        <SelectItem value="medium">Média</SelectItem>
-                        <SelectItem value="high">Alta</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => setEditPetDialogOpen(false)}
-                  >
-                    Cancelar
-                  </Button>
-                  <Button
-                    type="submit"
-                    className="flex-1"
-                    disabled={isUpdatingPet}
-                  >
-                    {isUpdatingPet ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Salvando...
-                      </>
-                    ) : (
-                      "Salvar Alterações"
-                    )}
-                  </Button>
-                </div>
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={isUpdatingPet}
+                >
+                  {isUpdatingPet ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Salvando...
+                    </>
+                  ) : (
+                    "Salvar Alterações"
+                  )}
+                </Button>
               </form>
             )}
           </DialogContent>

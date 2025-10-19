@@ -1,51 +1,87 @@
-import { useState } from 'react';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { AlertCircle, Ban } from 'lucide-react';
-import { toast } from '@/hooks/use-toast';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { useState } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { AlertCircle, Ban } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "sonner";
+import { useSuspendAccount } from "@/hooks/use-suspend-account";
 
 interface SuspendAccountModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  accountId?: string;
   accountName: string;
-  accountType: 'user' | 'institution';
+  accountType: "user" | "institution";
 }
 
-export function SuspendAccountModal({ open, onOpenChange, accountName, accountType }: SuspendAccountModalProps) {
-  const [reason, setReason] = useState('');
-  const [duration, setDuration] = useState('30');
-  const [notes, setNotes] = useState('');
+export function SuspendAccountModal({
+  open,
+  onOpenChange,
+  accountId,
+  accountName,
+  accountType,
+}: SuspendAccountModalProps) {
+  const [reason, setReason] = useState("");
+  const [notes, setNotes] = useState("");
   const [suspending, setSuspending] = useState(false);
+  const { suspend, reactivate } = useSuspendAccount();
 
   const handleSuspend = async () => {
+    if (!accountId) {
+      toast.error("ID da conta não fornecido");
+      return;
+    }
+
     if (!reason || !notes.trim()) {
-      toast({
-        title: "Campos obrigatórios",
+      toast.error("Campos obrigatórios", {
         description: "Por favor, selecione um motivo e adicione observações.",
-        variant: "destructive",
       });
       return;
     }
 
     setSuspending(true);
-    
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    
-    toast({
-      title: "Conta suspensa",
-      description: `A conta de ${accountName} foi suspensa por ${duration} dias.`,
-      variant: "destructive",
-    });
-    
-    setSuspending(false);
-    setReason('');
-    setNotes('');
-    onOpenChange(false);
+
+    try {
+      const reasonText = `${reason}: ${notes}`;
+      const { success, error } = await suspend(
+        accountId,
+        accountType === "institution" ? "institution" : "user",
+        reasonText
+      );
+
+      if (success) {
+        toast.success("Conta suspensa com sucesso");
+        setReason("");
+        setNotes("");
+        onOpenChange(false);
+      } else {
+        toast.error("Erro ao suspender conta", {
+          description: error instanceof Error ? error.message : String(error),
+        });
+      }
+    } catch (err) {
+      toast.error("Erro inesperado", {
+        description: err instanceof Error ? err.message : "Tente novamente",
+      });
+    } finally {
+      setSuspending(false);
+    }
   };
 
   return (
@@ -60,11 +96,12 @@ export function SuspendAccountModal({ open, onOpenChange, accountName, accountTy
             Suspender a conta de {accountName}. Esta ação pode ser revertida.
           </DialogDescription>
         </DialogHeader>
-        
+
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>
-            Esta ação bloqueará o acesso do {accountType === 'user' ? 'usuário' : 'instituição'} à plataforma temporariamente.
+            Esta ação bloqueará o acesso do{" "}
+            {accountType === "user" ? "usuário" : "instituição"} à plataforma.
           </AlertDescription>
         </Alert>
 
@@ -76,31 +113,19 @@ export function SuspendAccountModal({ open, onOpenChange, accountName, accountTy
                 <SelectValue placeholder="Selecione o motivo" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="violation">Violação dos Termos de Uso</SelectItem>
-                <SelectItem value="spam">Spam ou Comportamento Suspeito</SelectItem>
+                <SelectItem value="violation">
+                  Violação dos Termos de Uso
+                </SelectItem>
+                <SelectItem value="spam">
+                  Spam ou Comportamento Suspeito
+                </SelectItem>
                 <SelectItem value="fraud">Suspeita de Fraude</SelectItem>
                 <SelectItem value="abuse">Abuso ou Assédio</SelectItem>
                 <SelectItem value="other">Outro</SelectItem>
               </SelectContent>
             </Select>
           </div>
-          
-          <div className="space-y-2">
-            <Label htmlFor="duration">Duração da Suspensão</Label>
-            <Select value={duration} onValueChange={setDuration}>
-              <SelectTrigger id="duration">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="7">7 dias</SelectItem>
-                <SelectItem value="15">15 dias</SelectItem>
-                <SelectItem value="30">30 dias</SelectItem>
-                <SelectItem value="90">90 dias</SelectItem>
-                <SelectItem value="permanent">Permanente</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          
+
           <div className="space-y-2">
             <Label htmlFor="notes">Observações</Label>
             <Textarea
@@ -117,9 +142,13 @@ export function SuspendAccountModal({ open, onOpenChange, accountName, accountTy
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button variant="destructive" onClick={handleSuspend} disabled={suspending}>
+          <Button
+            variant="destructive"
+            onClick={handleSuspend}
+            disabled={suspending}
+          >
             <Ban className="h-4 w-4 mr-2" />
-            {suspending ? 'Suspendendo...' : 'Suspender Conta'}
+            {suspending ? "Suspendendo..." : "Suspender Conta"}
           </Button>
         </DialogFooter>
       </DialogContent>

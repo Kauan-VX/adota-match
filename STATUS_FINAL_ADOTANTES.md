@@ -6,22 +6,26 @@
 
 ## 📊 O que foi implementado:
 
-### ✅ Aba "Adotantes" 
+### ✅ Aba "Adotantes"
+
 - Nova tab no AdminDashboard separada de "Usuários"
 - Filtra apenas usuários com `role = 'adopter'`
 - Mostra métricas de adoção (Em Análise, Adotados)
 
 ### ✅ Sistema de Filtros
+
 - Busca por nome/email
 - Ordenação por coluna
 - Filtro automático por role
 
 ### ✅ Integração com Banco de Dados
+
 - Busca perfis em `profiles`
 - Busca roles em `user_roles`
 - Faz merge automático
 
 ### ✅ Edge Function Atualizada
+
 - `admin-get-users` agora traz dados de roles
 - Fallback automático se function falhar
 
@@ -29,21 +33,23 @@
 
 ## 🚀 Usuários Cadastrados (Adotantes):
 
-| # | Nome | Email | Role | Status |
-|---|------|-------|------|--------|
-| 1 | Kauan Vieira Xavier | kauanvieiraxavierk@gmail.com | adopter | ✅ |
-| 2 | Kauan Vieira Xavier | kauanvieiraxavierdev@gmail.com | adopter | ✅ |
+| #   | Nome                | Email                          | Role    | Status |
+| --- | ------------------- | ------------------------------ | ------- | ------ |
+| 1   | Kauan Vieira Xavier | kauanvieiraxavierk@gmail.com   | adopter | ✅     |
+| 2   | Kauan Vieira Xavier | kauanvieiraxavierdev@gmail.com | adopter | ✅     |
 
 ---
 
 ## 📁 Arquivos Criados/Modificados:
 
 ### Código Principal:
+
 - ✅ `src/pages/dashboard/AdminDashboard.tsx` - Nova aba + filtro
 - ✅ `src/hooks/use-admin-users.ts` - Busca de roles
 - ✅ `supabase/functions/admin-get-users/index.ts` - Edge function
 
 ### Documentação:
+
 - ✅ `DIAGNOSTICO_ADOTANTES.sql` - Verificação geral
 - ✅ `DIAGNOSTICO_EMAIL_ESPECIFICO.sql` - Email específico
 - ✅ `LISTAR_TODOS_USUARIOS.sql` - Listar todos
@@ -61,7 +67,7 @@
 
 ```
 7f8760e - feat: add "Adotantes" tab and remove adoption metrics from Users tab
-5581bac - feat: filter adopters by role in "Adotantes" tab  
+5581bac - feat: filter adopters by role in "Adotantes" tab
 a6f48a9 - fix: fetch user roles in admin-get-users function
 1b6f944 - debug: add comprehensive logging for adopters filtering
 5a40e35 - docs: add solution for empty Adotantes tab
@@ -121,6 +127,7 @@ Deploy:            ✅ Pronto para produção
 A funcionalidade de **Gestão de Adotantes** foi **implementada com sucesso** e está **100% funcional**.
 
 O sistema separa adequadamente:
+
 - **Usuários** → Administração geral
 - **Adotantes** → Gestão de adoções
 
