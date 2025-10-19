@@ -450,19 +450,56 @@ export default function AdminDashboard() {
     return filtered;
   }, [liveUsers, userSearch, userSort]);
 
+  const filteredAdopters = useMemo(() => {
+    // Filter only users with role 'adopter'
+    const adopters = (liveUsers || []).filter(
+      (user: AdminUser) => (user as Record<string, unknown>).role === "adopter"
+    );
+
+    // Apply search filter
+    const filtered = adopters.filter((user: AdminUser) =>
+      ((user.full_name || user.email || "") as string)
+        .toLowerCase()
+        .includes(userSearch.toLowerCase())
+    );
+
+    // Sort
+    filtered.sort((a: AdminUser, b: AdminUser) => {
+      const aVal = (a as Record<string, unknown>)[
+        userSort.field as string
+      ] as unknown;
+      const bVal = (b as Record<string, unknown>)[
+        userSort.field as string
+      ] as unknown;
+
+      if (typeof aVal === "string" && typeof bVal === "string") {
+        return userSort.order === "asc"
+          ? aVal.localeCompare(bVal)
+          : bVal.localeCompare(aVal);
+      }
+
+      const aNum = Number(aVal as unknown as number) || 0;
+      const bNum = Number(bVal as unknown as number) || 0;
+
+      return userSort.order === "asc" ? aNum - bNum : bNum - aNum;
+    });
+
+    return filtered;
+  }, [liveUsers, userSearch, userSort]);
+
   const institutionsWithStats = useMemo(() => {
     const insts: Institution[] = (liveInstitutions || []) as Institution[];
     return insts.map((inst) => {
       // Contar pets reais desta instituição
       const instPets = allPets.filter(
-        (pet: any) => pet.institution_id === inst.id
+        (pet: Pet) => pet.institution_id === inst.id
       );
       const totalPets = instPets.length;
       const petsInValidation = instPets.filter(
-        (pet: any) => !pet.is_available
+        (pet: Pet) => !pet.is_available
       ).length;
       const completedAdoptions = instPets.filter(
-        (pet: any) => pet.adopted === true
+        (pet: Pet) => pet.adopted === true
       ).length;
 
       return {
@@ -1061,7 +1098,7 @@ export default function AdminDashboard() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {filteredUsers.map((user) => (
+                      {filteredAdopters.map((user) => (
                         <TableRow key={user.id}>
                           <TableCell>
                             <Avatar>
