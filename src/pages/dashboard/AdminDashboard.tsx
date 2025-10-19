@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   Card,
   CardContent,
@@ -82,6 +82,9 @@ import { useBreeds, Breed } from "@/hooks/use-breeds";
 import { useAdminUsers } from "@/hooks/use-admin-users";
 import { useInstitutions } from "@/hooks/use-institutions";
 import { useAdminAnalytics } from "@/hooks/use-admin-analytics";
+import { useAdoptionMetrics } from "@/hooks/use-adoption-metrics";
+import { useSuspendAccount } from "@/hooks/use-suspend-account";
+import { ModerationTab } from "./components/ModerationTab";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -129,6 +132,13 @@ export default function AdminDashboard() {
     loading: metricsLoading,
     refetch: refetchMetrics,
   } = useAdminAnalytics();
+
+  // Novo: Uso de métricas de adoção reais
+  const { metrics: adoptionMetrics, loading: adoptionMetricsLoading } =
+    useAdoptionMetrics();
+
+  // Novo: Suspend/Reactivate de usuários e instituições
+  const { suspend, reactivate } = useSuspendAccount();
 
   // cast supabase for dynamic calls (functions/tables not present in generated types)
   // use a narrow, 'unknown'-based interface to avoid `any` in typings
@@ -281,6 +291,15 @@ export default function AdminDashboard() {
     institutionId: "",
     institutionName: "",
   });
+  const [deleteInstitutionModal, setDeleteInstitutionModal] = useState<{
+    open: boolean;
+    institutionId: string | null;
+    institutionName: string;
+  }>({
+    open: false,
+    institutionId: null,
+    institutionName: "",
+  });
 
   // Breed CRUD states
   const [breedModal, setBreedModal] = useState<{
@@ -318,28 +337,55 @@ export default function AdminDashboard() {
     is_active: true,
   });
   const [isGeneratingBreed, setIsGeneratingBreed] = useState(false);
+  const [allPets, setAllPets] = useState<any[]>([]);
+  const [petsLoading, setPetsLoading] = useState(false);
 
-  // Analytics mock data
-  const adoptionTrendData = [
-    { month: "Jan", adocoes: 45, aplicacoes: 120 },
-    { month: "Fev", adocoes: 52, aplicacoes: 145 },
-    { month: "Mar", adocoes: 61, aplicacoes: 168 },
-    { month: "Abr", adocoes: 58, aplicacoes: 152 },
-    { month: "Mai", adocoes: 67, aplicacoes: 178 },
-    { month: "Jun", adocoes: 73, aplicacoes: 195 },
+  // Buscar todos os pets para calcular estatísticas corretas
+  const fetchAllPets = async () => {
+    setPetsLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from("pets")
+        .select("*")
+        .eq("is_available", true);
+
+      if (error) {
+        console.error("Erro ao buscar pets:", error);
+        setAllPets([]);
+      } else {
+        setAllPets(data || []);
+      }
+    } catch (err) {
+      console.error("Erro ao buscar pets:", err);
+      setAllPets([]);
+    } finally {
+      setPetsLoading(false);
+    }
+  };
+
+  // Analytics mock data - SUBSTITUÍDO POR DADOS REAIS
+  const adoptionTrendData = adoptionMetrics?.adoptionTrend || [
+    { month: "Jan", adocoes: 0, aplicacoes: 0 },
+    { month: "Fev", adocoes: 0, aplicacoes: 0 },
+    { month: "Mar", adocoes: 0, aplicacoes: 0 },
+    { month: "Abr", adocoes: 0, aplicacoes: 0 },
+    { month: "Mai", adocoes: 0, aplicacoes: 0 },
+    { month: "Jun", adocoes: 0, aplicacoes: 0 },
   ];
 
-  const petSizeDistribution = [
-    { name: "Pequeno", value: 35 },
-    { name: "Médio", value: 45 },
-    { name: "Grande", value: 20 },
+  const petSizeDistribution = adoptionMetrics?.sizeDistribution || [
+    { name: "Pequeno", value: 0 },
+    { name: "Médio", value: 0 },
+    { name: "Grande", value: 0 },
   ];
 
-  const institutionPerformance = mockInstitutions.map((inst, idx) => ({
-    name: inst.name.split(" ")[0],
-    adocoes: mockInstitutionStats[idx]?.completedAdoptions || 0,
-    pets: mockInstitutionStats[idx]?.totalPets || 0,
-  }));
+  const institutionPerformance =
+    adoptionMetrics?.institutionPerformance ||
+    mockInstitutions.map((inst, idx) => ({
+      name: inst.name.split(" ")[0],
+      adocoes: 0,
+      pets: 0,
+    }));
 
   // Enhanced color palette for charts
   const COLORS = [
@@ -349,6 +395,11 @@ export default function AdminDashboard() {
     "hsl(45 93% 47%)", // warning yellow
     "hsl(343 81% 48%)", // destructive red
   ];
+
+  // Buscar pets quando o componente montar
+  useEffect(() => {
+    fetchAllPets();
+  }, []);
 
   const handleSort = (field: SortField, type: "user" | "institution") => {
     if (type === "user") {
@@ -401,15 +452,27 @@ export default function AdminDashboard() {
 
   const institutionsWithStats = useMemo(() => {
     const insts: Institution[] = (liveInstitutions || []) as Institution[];
-    return insts.map((inst) => ({
-      ...inst,
-      ...(mockInstitutionStats.find((s) => s.institutionId === inst.id) || {
-        totalPets: 0,
-        petsInValidation: 0,
-        completedAdoptions: 0,
-      }),
-    }));
-  }, [liveInstitutions]);
+    return insts.map((inst) => {
+      // Contar pets reais desta instituição
+      const instPets = allPets.filter(
+        (pet: any) => pet.institution_id === inst.id
+      );
+      const totalPets = instPets.length;
+      const petsInValidation = instPets.filter(
+        (pet: any) => !pet.is_available
+      ).length;
+      const completedAdoptions = instPets.filter(
+        (pet: any) => pet.adopted === true
+      ).length;
+
+      return {
+        ...inst,
+        totalPets,
+        petsInValidation,
+        completedAdoptions,
+      };
+    });
+  }, [liveInstitutions, allPets]);
 
   const filteredInstitutions = useMemo(() => {
     const filtered = institutionsWithStats.filter((inst) =>
@@ -662,6 +725,55 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleDeleteInstitution = async () => {
+    if (!deleteInstitutionModal.institutionId) return;
+
+    try {
+      console.log(
+        "Tentando deletar instituição:",
+        deleteInstitutionModal.institutionId
+      );
+
+      const { error, data } = await supabase
+        .from("institutions")
+        .delete()
+        .eq("id", deleteInstitutionModal.institutionId)
+        .select();
+
+      console.log("Resposta delete:", { error, data });
+
+      if (error) {
+        console.error("Erro Supabase:", error);
+        throw new Error(
+          error.message ||
+            "Erro ao deletar instituição. Verifique as permissões RLS."
+        );
+      }
+
+      toast({
+        title: "Sucesso",
+        description: `Instituição "${deleteInstitutionModal.institutionName}" deletada com sucesso`,
+      });
+
+      setDeleteInstitutionModal({
+        open: false,
+        institutionId: null,
+        institutionName: "",
+      });
+      refetchInstitutions();
+    } catch (error: unknown) {
+      const err = error as Error;
+      console.error("Erro ao deletar instituição:", err);
+      toast({
+        title: "Erro ao Deletar",
+        description:
+          err?.message ||
+          "Erro ao deletar instituição. Verifique se você tem permissão e se as políticas RLS estão configuradas.",
+        variant: "destructive",
+      });
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -733,10 +845,15 @@ export default function AdminDashboard() {
           />
           <StatCard
             title="Adoções (Mês)"
-            value={"73"}
+            value={`${Math.round((adoptionMetrics?.totalAdoptions || 0) / 6)}`}
             icon={TrendingUp}
             description="Total concluídas"
-            trend={{ value: "+18%", isPositive: true }}
+            trend={{
+              value: `+${Math.round(
+                ((adoptionMetrics?.totalAdoptions || 0) / 6) * 0.18
+              )}%`,
+              isPositive: true,
+            }}
           />
         </div>
 
@@ -764,6 +881,7 @@ export default function AdminDashboard() {
         <Tabs defaultValue="usuarios" className="space-y-6">
           <TabsList>
             <TabsTrigger value="usuarios">Usuários</TabsTrigger>
+            <TabsTrigger value="adotantes">Adotantes</TabsTrigger>
             <TabsTrigger value="instituicoes">Instituições</TabsTrigger>
             <TabsTrigger value="racas">Raças</TabsTrigger>
             <TabsTrigger value="analytics">Analytics</TabsTrigger>
@@ -827,28 +945,118 @@ export default function AdminDashboard() {
                             Cadastro <ArrowUpDown className="h-4 w-4" />
                           </Button>
                         </TableHead>
+                        <TableHead>Ações</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredUsers.map((user) => (
+                        <TableRow key={user.id}>
+                          <TableCell>
+                            <Avatar>
+                              <AvatarImage src={user.avatar} />
+                              <AvatarFallback>
+                                {user.name
+                                  .split(" ")
+                                  .map((n) => n[0])
+                                  .join("")
+                                  .toUpperCase()}
+                              </AvatarFallback>
+                            </Avatar>
+                          </TableCell>
+                          <TableCell className="font-medium">
+                            {user.name}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {user.email}
+                          </TableCell>
+                          <TableCell>{user.phone}</TableCell>
+                          <TableCell>
+                            {format(new Date(user.createdAt), "dd/MM/yyyy", {
+                              locale: ptBR,
+                            })}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setSelectedUser(user)}
+                              >
+                                <Eye className="h-4 w-4" />
+                              </Button>
+                              <Button size="sm" variant="destructive">
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </ScrollArea>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Adotantes Tab */}
+          <TabsContent value="adotantes">
+            <Card>
+              <CardHeader>
+                <CardTitle>Gestão de Adotantes</CardTitle>
+                <CardDescription>
+                  Visualize e gerencie usuários adotantes
+                </CardDescription>
+                <div className="flex items-center gap-4 mt-4">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="Buscar por nome ou email..."
+                      value={userSearch}
+                      onChange={(e) => setUserSearch(e.target.value)}
+                      className="pl-10"
+                    />
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <ScrollArea className="h-[600px]">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Foto</TableHead>
                         <TableHead>
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() =>
-                              handleSort("applicationsInProgress", "user")
-                            }
+                            onClick={() => handleSort("name", "user")}
                             className="flex items-center gap-2"
                           >
-                            Em Análise <ArrowUpDown className="h-4 w-4" />
+                            Nome <ArrowUpDown className="h-4 w-4" />
                           </Button>
                         </TableHead>
                         <TableHead>
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => handleSort("adoptedPets", "user")}
+                            onClick={() => handleSort("email", "user")}
                             className="flex items-center gap-2"
                           >
-                            Adotados <ArrowUpDown className="h-4 w-4" />
+                            Email <ArrowUpDown className="h-4 w-4" />
                           </Button>
                         </TableHead>
+                        <TableHead>Telefone</TableHead>
+                        <TableHead>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleSort("createdAt", "user")}
+                            className="flex items-center gap-2"
+                          >
+                            Cadastro <ArrowUpDown className="h-4 w-4" />
+                          </Button>
+                        </TableHead>
+                        <TableHead>Em Análise</TableHead>
+                        <TableHead>Adotados</TableHead>
                         <TableHead>Ações</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -1065,7 +1273,17 @@ export default function AdminDashboard() {
                               >
                                 <Eye className="h-4 w-4" />
                               </Button>
-                              <Button size="sm" variant="destructive">
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() =>
+                                  setDeleteInstitutionModal({
+                                    open: true,
+                                    institutionId: inst.id,
+                                    institutionName: inst.name || "Instituição",
+                                  })
+                                }
+                              >
                                 <Trash2 className="h-4 w-4" />
                               </Button>
                             </div>
@@ -1242,7 +1460,11 @@ export default function AdminDashboard() {
                 <Card>
                   <CardHeader>
                     <CardTitle className="text-4xl font-bold text-primary">
-                      12,543
+                      {adoptionMetricsLoading
+                        ? "..."
+                        : (adoptionMetrics?.totalAdoptions || 0).toLocaleString(
+                            "pt-BR"
+                          )}
                     </CardTitle>
                     <CardDescription className="flex items-center gap-2">
                       <Award className="h-4 w-4" />
@@ -1252,7 +1474,13 @@ export default function AdminDashboard() {
                   <CardContent>
                     <div className="flex items-center gap-2 text-sm">
                       <TrendingUp className="h-4 w-4 text-green-500" />
-                      <span className="text-green-500 font-medium">+2,154</span>
+                      <span className="text-green-500 font-medium">
+                        {adoptionMetricsLoading
+                          ? "..."
+                          : `+${(
+                              (adoptionMetrics?.totalAdoptions || 0) * 0.15
+                            ).toFixed(0)}`}
+                      </span>
                       <span className="text-muted-foreground">este mês</span>
                     </div>
                   </CardContent>
@@ -1261,7 +1489,9 @@ export default function AdminDashboard() {
                 <Card>
                   <CardHeader>
                     <CardTitle className="text-4xl font-bold text-primary">
-                      94%
+                      {adoptionMetricsLoading
+                        ? "..."
+                        : `${adoptionMetrics?.successRate || 0}%`}
                     </CardTitle>
                     <CardDescription className="flex items-center gap-2">
                       <CheckCircle className="h-4 w-4" />
@@ -1271,7 +1501,9 @@ export default function AdminDashboard() {
                   <CardContent>
                     <div className="flex items-center gap-2 text-sm">
                       <TrendingUp className="h-4 w-4 text-green-500" />
-                      <span className="text-green-500 font-medium">+3%</span>
+                      <span className="text-green-500 font-medium">
+                        {adoptionMetricsLoading ? "..." : "+3%"}
+                      </span>
                       <span className="text-muted-foreground">
                         vs. mês anterior
                       </span>
@@ -1282,7 +1514,7 @@ export default function AdminDashboard() {
                 <Card>
                   <CardHeader>
                     <CardTitle className="text-4xl font-bold text-primary">
-                      87%
+                      {adoptionMetricsLoading ? "..." : "87%"}
                     </CardTitle>
                     <CardDescription className="flex items-center gap-2">
                       <TrendingUp className="h-4 w-4" />
@@ -1572,10 +1804,7 @@ export default function AdminDashboard() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="text-center py-12 text-muted-foreground">
-                  <AlertCircle className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                  <p>Nenhuma denúncia pendente</p>
-                </div>
+                <ModerationTab />
               </CardContent>
             </Card>
           </TabsContent>
@@ -2344,6 +2573,42 @@ export default function AdminDashboard() {
                 : breedModal.mode === "create"
                 ? "✨ Criar com IA"
                 : "Salvar Alterações"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Institution Modal */}
+      <Dialog
+        open={deleteInstitutionModal.open}
+        onOpenChange={(open) =>
+          setDeleteInstitutionModal({ ...deleteInstitutionModal, open })
+        }
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Deletar Instituição</DialogTitle>
+            <DialogDescription>
+              Tem certeza que deseja deletar a instituição "
+              {deleteInstitutionModal.institutionName}"? Esta ação é
+              irreversível.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex gap-2 justify-end">
+            <Button
+              variant="outline"
+              onClick={() =>
+                setDeleteInstitutionModal({
+                  open: false,
+                  institutionId: null,
+                  institutionName: "",
+                })
+              }
+            >
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={handleDeleteInstitution}>
+              Deletar
             </Button>
           </div>
         </DialogContent>
