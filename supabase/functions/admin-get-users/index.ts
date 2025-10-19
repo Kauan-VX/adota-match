@@ -53,6 +53,8 @@ serve(async (req) => {
       );
     }
 
+    console.log(`admin-get-users: Fetched ${profilesData?.length || 0} profiles`);
+
     // Fetch roles
     const { data: rolesData, error: rolesError } = await sb
       .from("user_roles")
@@ -61,16 +63,22 @@ serve(async (req) => {
     if (rolesError) {
       console.error("admin-get-users roles error", rolesError);
       // Continue anyway, roles will be null
+    } else {
+      console.log(`admin-get-users: Fetched ${rolesData?.length || 0} roles`);
     }
 
     // Merge profile and role data
-    const data = (profilesData || []).map((profile: Record<string, unknown>) => {
-      const roleRecord = rolesData?.find((r: Record<string, unknown>) => r.user_id === profile.user_id);
-      return {
-        ...profile,
-        role: roleRecord?.role || null,
-      };
-    });
+    const data = (profilesData || []).map(
+      (profile: Record<string, unknown>) => {
+        const roleRecord = rolesData?.find(
+          (r: Record<string, unknown>) => r.user_id === profile.user_id
+        );
+        return {
+          ...profile,
+          role: roleRecord?.role || null,
+        };
+      }
+    );
 
     return new Response(JSON.stringify({ success: true, data }), {
       status: 200,
