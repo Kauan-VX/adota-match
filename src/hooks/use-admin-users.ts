@@ -67,9 +67,16 @@ export function useAdminUsers() {
             ].join(", ")
           );
         // Also fetch user roles
-        const { data: rolesData } = await supabase
+        const { data: rolesData, error: rolesError } = await supabase
           .from("user_roles")
           .select("user_id, role");
+
+        if (rolesError) {
+          console.warn(
+            "useAdminUsers: error fetching roles",
+            rolesError.message
+          );
+        }
 
         // res shape: { data, error }
         const resTyped = res as { data?: unknown; error?: unknown };
@@ -79,7 +86,9 @@ export function useAdminUsers() {
         // Merge role data if available
         if (Array.isArray(data) && Array.isArray(rolesData)) {
           data = data.map((profile: Record<string, unknown>) => {
-            const roleRecord = rolesData.find((r: Record<string, unknown>) => r.user_id === profile.user_id);
+            const roleRecord = rolesData.find(
+              (r: Record<string, unknown>) => r.user_id === profile.user_id
+            );
             return {
               ...profile,
               role: roleRecord?.role || null,

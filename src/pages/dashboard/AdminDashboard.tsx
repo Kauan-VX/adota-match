@@ -456,6 +456,10 @@ export default function AdminDashboard() {
       (user: AdminUser) => (user as Record<string, unknown>).role === "adopter"
     );
 
+    console.log("DEBUG: liveUsers total:", liveUsers?.length);
+    console.log("DEBUG: adopters filtrados:", adopters.length);
+    console.log("DEBUG: amostra de usuários com role:", liveUsers?.slice(0, 3).map((u: AdminUser) => ({ name: u.full_name, role: (u as Record<string, unknown>).role })));
+
     // Apply search filter
     const filtered = adopters.filter((user: AdminUser) =>
       ((user.full_name || user.email || "") as string)
