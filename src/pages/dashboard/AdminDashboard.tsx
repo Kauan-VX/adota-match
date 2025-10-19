@@ -401,24 +401,6 @@ export default function AdminDashboard() {
     fetchAllPets();
   }, []);
 
-  // DEBUG: Log quando liveUsers mudar
-  useEffect(() => {
-    if (liveUsers) {
-      console.log("=== DEBUG LIVEUSERS ===");
-      console.log("Total de usuários:", liveUsers.length);
-      console.log("Primeiros 5 usuários:", liveUsers.slice(0, 5).map(u => ({
-        name: u.full_name,
-        email: u.email,
-        role: (u as Record<string, unknown>).role,
-        userId: u.user_id,
-      })));
-      
-      // Contar adotantes
-      const adoptersCount = liveUsers.filter(u => (u as Record<string, unknown>).role === "adopter").length;
-      console.log("Total de adotantes encontrados:", adoptersCount);
-    }
-  }, [liveUsers]);
-
   const handleSort = (field: SortField, type: "user" | "institution") => {
     if (type === "user") {
       setUserSort((prev) => ({
@@ -470,29 +452,8 @@ export default function AdminDashboard() {
 
   const filteredAdopters = useMemo(() => {
     // Filter only users with role 'adopter'
-    console.log("DEBUG: Starting filteredAdopters useMemo");
-    console.log("DEBUG: liveUsers:", liveUsers);
-    
     const adopters = (liveUsers || []).filter(
-      (user: AdminUser) => {
-        const userRole = (user as Record<string, unknown>).role;
-        console.log(`DEBUG: User ${user.full_name} has role:`, userRole, typeof userRole);
-        return userRole === "adopter";
-      }
-    );
-
-    console.log("DEBUG: liveUsers total:", liveUsers?.length);
-    console.log("DEBUG: adopters filtrados:", adopters.length);
-    console.log("DEBUG: adopters array:", adopters);
-    console.log(
-      "DEBUG: amostra de usuários com role:",
-      liveUsers
-        ?.slice(0, 5)
-        .map((u: AdminUser) => ({
-          name: u.full_name,
-          role: (u as Record<string, unknown>).role,
-          userId: u.user_id,
-        }))
+      (user: AdminUser) => (user as Record<string, unknown>).role === "adopter"
     );
 
     // Apply search filter

@@ -71,13 +71,6 @@ export function useAdminUsers() {
           .from("user_roles")
           .select("user_id, role");
 
-        if (rolesError) {
-          console.warn(
-            "useAdminUsers: error fetching roles",
-            rolesError.message
-          );
-        }
-
         // res shape: { data, error }
         const resTyped = res as { data?: unknown; error?: unknown };
         data = resTyped.data as unknown[] | null;

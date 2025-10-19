@@ -53,8 +53,6 @@ serve(async (req) => {
       );
     }
 
-    console.log(`admin-get-users: Fetched ${profilesData?.length || 0} profiles`);
-
     // Fetch roles
     const { data: rolesData, error: rolesError } = await sb
       .from("user_roles")
@@ -63,8 +61,6 @@ serve(async (req) => {
     if (rolesError) {
       console.error("admin-get-users roles error", rolesError);
       // Continue anyway, roles will be null
-    } else {
-      console.log(`admin-get-users: Fetched ${rolesData?.length || 0} roles`);
     }
 
     // Merge profile and role data
