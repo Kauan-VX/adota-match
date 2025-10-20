@@ -16,6 +16,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -449,22 +450,14 @@ export default function InstitutionSignup() {
                       <FormItem className="md:col-span-2">
                         <FormLabel>Cidade</FormLabel>
                         <FormControl>
-                          <Select
-                            onValueChange={(val) => field.onChange(val)}
-                            value={field.value}
-                          >
-                            <SelectTrigger>
-                              <SelectValue placeholder="Selecione a cidade" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {commonCities.map((c) => (
-                                <SelectItem key={c} value={c}>
-                                  {c}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                          <Input
+                            placeholder="Ex: São Paulo, Brasília, etc"
+                            {...field}
+                          />
                         </FormControl>
+                        <FormDescription>
+                          Digite o nome da sua cidade (qualquer município)
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}

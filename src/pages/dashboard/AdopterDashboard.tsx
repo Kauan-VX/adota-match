@@ -100,6 +100,7 @@ export default function AdopterDashboard() {
     applications,
     loading: appsLoading,
     refetch: refetchApplications,
+    setApplications,
   } = useApplications("adopter");
   const { notifications: rawNotifications, markAsRead } = useNotifications();
   const { fetchCep, loading: cepLoading } = useCep();
@@ -235,6 +236,40 @@ export default function AdopterDashboard() {
       }
     }
   }, [adopter]);
+
+  // Listen for real-time changes in applications (aprovação/rejeição/reset de perguntas)
+  useEffect(() => {
+    if (!user || !refetchApplications || !adopter) return;
+
+    console.log("🔊 Setando listener para mudanças em applications...");
+
+    const subscription = supabase
+      .channel(`applications_adopter_${adopter.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "applications",
+          filter: `adopter_id=eq.${adopter.id}`,
+        },
+        async (payload: any) => {
+          console.log("🔔 Mudança detectada em applications:", payload);
+          console.log("   Payload.new:", payload.new);
+          console.log("   Payload.old:", payload.old);
+          // Fazer refetch para atualizar os dados
+          console.log("⏳ Iniciando refetch...");
+          await refetchApplications();
+          console.log("✅ Refetch concluído após mudança em tempo real");
+        }
+      )
+      .subscribe();
+
+    return () => {
+      console.log("🔌 Desconectando listener de applications");
+      subscription.unsubscribe();
+    };
+  }, [user, refetchApplications, adopter]);
 
   // Show loading state
   if (adopterLoading || petsLoading || appsLoading) {
@@ -441,12 +476,17 @@ export default function AdopterDashboard() {
       return;
     }
 
+    // Buscar o score da candidatura nos matches calculados
+    const matchData = matches.find((m) => m.pet.id === petId);
+    const compatibilityScore = matchData?.score || 0;
+
     try {
       const { error } = await supabase.from("applications").insert({
         pet_id: petId,
         adopter_id: adopter.id,
         status: "pending",
         motivation: "Gostaria de adotar este pet!",
+        compatibility_score: Math.round(compatibilityScore),
         created_at: new Date().toISOString(),
       });
 
@@ -501,19 +541,55 @@ export default function AdopterDashboard() {
         return;
       }
 
-      const { error } = await supabase
+      console.log("🔍 Preparando UPDATE com dados:");
+      console.log("   - ID:", selectedApplicationForQuestions.id);
+      console.log("   - ID Type:", typeof selectedApplicationForQuestions.id);
+      console.log("   - additional_questions:", updatedQuestions);
+      console.log("   - additional_questions_answered:", true);
+
+      // Verificar se o registro existe
+      const { data: existingApp } = await supabase
+        .from("applications")
+        .select("id")
+        .eq("id", selectedApplicationForQuestions.id)
+        .maybeSingle();
+
+      console.log("🔎 Registro encontrado antes do UPDATE:", existingApp);
+
+      const { error, data: updateResult } = await supabase
         .from("applications")
         .update({
           additional_questions: updatedQuestions,
           additional_questions_answered: true,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", selectedApplicationForQuestions.id);
+        .eq("id", selectedApplicationForQuestions.id)
+        .select();
 
       if (error) {
-        console.error("Erro ao enviar respostas:", error);
-        toast.error("Erro ao enviar respostas: " + error.message);
+        console.error("❌ ERRO GRAVE ao atualizar!");
+        console.error("Detalhes:", JSON.stringify(error, null, 2));
+        console.error("Code:", error.code);
+        console.error("Message:", error.message);
+        console.error("Hint:", (error as any).hint);
+        console.error("Details:", (error as any).details);
+        toast.error("❌ ERRO ao enviar respostas: " + error.message);
         return;
+      }
+
+      console.log("✅ Respostas salvas com sucesso no DB!");
+      console.log("📝 Respostas enviadas:", updatedQuestions);
+      console.log("📊 UPDATE executado com sucesso");
+      console.log("🔍 Resultado do UPDATE (o que foi salvo):", updateResult);
+
+      // Marcar a notificação relacionada como lida (sincronizar status)
+      const relatedNotification = notifications.find(
+        (n: any) =>
+          n.related_id === selectedApplicationForQuestions.id &&
+          n.type === "additional_info_request"
+      );
+      if (relatedNotification) {
+        await markAsRead(relatedNotification.id);
       }
 
       // Criar notificação para a instituição
@@ -527,13 +603,19 @@ export default function AdopterDashboard() {
       });
 
       toast.success("Respostas enviadas com sucesso!");
+
+      // Recarregar candidaturas (esperar conclusão antes de fechar modal)
+      if (refetchApplications) {
+        console.log("🔄 Iniciando refetch das candidaturas...");
+        await refetchApplications();
+        console.log("✅ Refetch concluído. Applications:", applications);
+      }
+
+      // Aguardar um pouco para garantir sincronização
+      await new Promise((resolve) => setTimeout(resolve, 500));
+
       setQuestionsModalOpen(false);
       setSelectedApplicationForQuestions(null);
-
-      // Recarregar candidaturas
-      if (refetchApplications) {
-        refetchApplications();
-      }
     } catch (error) {
       console.error("Erro ao enviar respostas:", error);
       toast.error("Erro inesperado ao enviar respostas");
@@ -886,29 +968,17 @@ export default function AdopterDashboard() {
                       <div className="grid grid-cols-3 gap-4">
                         <div className="col-span-2">
                           <Label htmlFor="city">Cidade</Label>
-                          <Select
+                          <Input
+                            id="city"
+                            placeholder="Ex: Rio de Janeiro, Brasília, etc"
                             value={editFormData.city}
-                            onValueChange={(value) =>
-                              setEditFormData({ ...editFormData, city: value })
+                            onChange={(e) =>
+                              setEditFormData({
+                                ...editFormData,
+                                city: e.target.value,
+                              })
                             }
-                          >
-                            <SelectTrigger id="city">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {[
-                                "São Paulo",
-                                "Rio de Janeiro",
-                                "Belo Horizonte",
-                                "Salvador",
-                                "Curitiba",
-                              ].map((c) => (
-                                <SelectItem key={c} value={c}>
-                                  {c}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                          />
                         </div>
                         <div>
                           <Label htmlFor="state">Estado</Label>
@@ -1387,6 +1457,9 @@ export default function AdopterDashboard() {
                         app.additional_questions_requested &&
                         !app.additional_questions_answered;
 
+                      // Debug: Log para verificar fotos
+                      console.log(`🖼️ [${pet?.name}] pet.photos:`, pet?.photos);
+
                       return (
                         <div
                           key={app.id}
@@ -1395,7 +1468,18 @@ export default function AdopterDashboard() {
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-4">
                               <Avatar className="h-12 w-12">
-                                <AvatarImage src={pet?.photos?.[0]} />
+                                <AvatarImage
+                                  src={pet?.photos?.[0] || ""}
+                                  alt={pet?.name}
+                                  onError={(e) => {
+                                    console.error(
+                                      "❌ Erro ao carregar imagem de",
+                                      pet?.name,
+                                      ":",
+                                      e
+                                    );
+                                  }}
+                                />
                                 <AvatarFallback>
                                   <PawPrint className="h-6 w-6" />
                                 </AvatarFallback>

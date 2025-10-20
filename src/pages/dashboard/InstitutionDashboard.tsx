@@ -186,6 +186,11 @@ export default function InstitutionDashboard() {
       notification?.type === "additional_info_response" &&
       notification.related_id
     ) {
+      // Refetch das candidaturas para garantir dados atualizados
+      if (refetchApplications) {
+        await refetchApplications();
+      }
+
       const app = applications.find(
         (a: any) => a.id === notification.related_id
       );
@@ -543,22 +548,27 @@ export default function InstitutionDashboard() {
         return;
       }
 
-      // Buscar nome do adotante
-      const { data: adopterProfile, error: profileError } = await supabase
+      // Buscar nome do adotante (opcional - pode não ter perfil)
+      const { data: adopterProfiles, error: profileError } = await supabase
         .from("profiles")
         .select("full_name")
-        .eq("user_id", approvedApp.adopter.user_id)
-        .single();
+        .eq("user_id", approvedApp.adopter.user_id);
 
       if (profileError) {
         console.error("Erro ao buscar perfil do adotante:", profileError);
       }
+
+      const adopterName =
+        adopterProfiles && adopterProfiles.length > 0
+          ? adopterProfiles[0].full_name
+          : "Adotante";
 
       // 2. Atualizar status da aplicação aprovada
       const { error: updateError } = await supabase
         .from("applications")
         .update({
           status: "approved",
+          additional_questions_answered: true,
           updated_at: new Date().toISOString(),
         })
         .eq("id", selectedApp);
@@ -609,6 +619,7 @@ export default function InstitutionDashboard() {
           .update({
             status: "rejected",
             updated_at: new Date().toISOString(),
+            additional_questions_answered: false,
           })
           .in("id", otherAppIds);
 
@@ -619,7 +630,7 @@ export default function InstitutionDashboard() {
         // 6. Criar notificações para os candidatos rejeitados
         const rejectNotifications = otherApps.map((app: any) => ({
           user_id: app.adopter.user_id,
-          type: "application_update",
+          type: "application_status",
           title: "Pet já foi adotado",
           message: `Infelizmente ${approvedApp.pet.name} já encontrou um lar. Não desanime! Continue procurando, há muitos outros pets esperando por você. ❤️`,
           related_id: app.id,
@@ -639,7 +650,7 @@ export default function InstitutionDashboard() {
         .from("notifications")
         .insert({
           user_id: approvedApp.adopter.user_id,
-          type: "application_update",
+          type: "application_status",
           title: "🎉 Parabéns! Sua adoção foi aprovada!",
           message: `Sua candidatura para adotar ${approvedApp.pet.name} foi aprovada! Prepare-se para receber muito amor e companheirismo. A instituição entrará em contato para os próximos passos.`,
           related_id: selectedApp,
@@ -677,6 +688,7 @@ export default function InstitutionDashboard() {
         .from("applications")
         .update({
           status: "rejected",
+          additional_questions_answered: false,
           updated_at: new Date().toISOString(),
         })
         .eq("id", selectedApp);
@@ -930,137 +942,151 @@ export default function InstitutionDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {applications.map((app) => (
-                    <div
-                      key={app.id}
-                      className="flex items-start gap-4 p-4 border rounded-lg hover:bg-muted/50 transition-colors"
-                    >
-                      <AdopterAvatar
-                        name={app.adopter.name}
-                        avatar={app.adopter.avatar}
-                        size="lg"
-                      />
-
-                      <div className="flex-1 space-y-2">
-                        <div className="flex items-start justify-between">
-                          <div>
-                            <div className="flex items-center gap-2 mb-1">
-                              <Badge variant="secondary" className="text-xs">
-                                Adotante
-                              </Badge>
+                  {pendingApps.length > 0 ? (
+                    pendingApps.map((app) => (
+                      <div
+                        key={app.id}
+                        className="flex items-start gap-4 p-4 border rounded-lg hover:bg-muted/50 transition-colors"
+                      >
+                        <div className="flex-shrink-0">
+                          {app.pet.photos && app.pet.photos.length > 0 ? (
+                            <img
+                              src={app.pet.photos[0]}
+                              alt={app.pet.name}
+                              className="w-full max-w-40 rounded-lg object-cover shadow-md"
+                            />
+                          ) : (
+                            <div className="w-full max-w-40 rounded-lg bg-muted flex items-center justify-center shadow-md">
+                              <span className="text-5xl">🐾</span>
                             </div>
-                            <h3 className="font-bold text-lg text-primary">
-                              {app.adopter.name}
-                            </h3>
-                            <p className="text-sm text-muted-foreground">
-                              Interesse em:{" "}
-                              <span className="font-medium text-foreground">
-                                {app.pet.name}
-                              </span>
-                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex-1 space-y-2">
+                          <div className="flex items-start justify-between">
+                            <div>
+                              <div className="flex items-center gap-2 mb-1">
+                                <Badge variant="secondary" className="text-xs">
+                                  Adotante
+                                </Badge>
+                              </div>
+                              <h3 className="font-bold text-lg text-primary">
+                                {app.adopter.name}
+                              </h3>
+                              <p className="text-sm text-muted-foreground">
+                                Interesse em:{" "}
+                                <span className="font-medium text-foreground">
+                                  {app.pet.name}
+                                </span>
+                              </p>
+                            </div>
+                            <CompatibilityBadge
+                              score={app.compatibility}
+                              showLabel
+                            />
                           </div>
-                          <CompatibilityBadge
-                            score={app.compatibility}
-                            showLabel
-                          />
-                        </div>
 
-                        <p className="text-sm">{app.message}</p>
+                          <p className="text-sm">{app.message}</p>
 
-                        <div className="flex flex-wrap gap-2 text-xs">
-                          <Badge variant="outline">
-                            {app.adopter.homeType}
-                          </Badge>
-                          <Badge variant="outline">
-                            {app.adopter.spaceM2}m²
-                          </Badge>
-                          <Badge variant="outline">
-                            {app.adopter.hoursAwayPerDay}h/dia fora
-                          </Badge>
-                          <Badge variant="outline">
-                            R$ {app.adopter.budget}/mês
-                          </Badge>
-                          {app.adopter.hasKids && (
-                            <Badge variant="outline">Tem crianças</Badge>
-                          )}
-                          {app.adopter.hasOtherPets && (
-                            <Badge variant="outline">Tem outros pets</Badge>
-                          )}
-                        </div>
-
-                        {/* Status de Perguntas Adicionais */}
-                        {app.additional_questions_requested && (
-                          <div className="flex items-center justify-between gap-2 pt-2 border-t">
-                            <Badge
-                              variant={
-                                app.additional_questions_answered
-                                  ? "default"
-                                  : "secondary"
-                              }
-                              className="gap-1"
-                            >
-                              <Info className="h-3 w-3" />
-                              {app.additional_questions_answered
-                                ? "Informações respondidas"
-                                : "Aguardando informações"}
+                          <div className="flex flex-wrap gap-2 text-xs">
+                            <Badge variant="outline">
+                              {app.adopter.homeType}
                             </Badge>
-                            {app.additional_questions_answered && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="gap-1"
-                                onClick={() => {
-                                  setSelectedApplicationForAnswers(app);
-                                  setViewAnswersDialogOpen(true);
-                                }}
-                              >
-                                <Info className="h-3 w-3" />
-                                Ver Respostas
-                              </Button>
+                            <Badge variant="outline">
+                              {app.adopter.spaceM2}m²
+                            </Badge>
+                            <Badge variant="outline">
+                              {app.adopter.hoursAwayPerDay}h/dia fora
+                            </Badge>
+                            <Badge variant="outline">
+                              R$ {app.adopter.budget}/mês
+                            </Badge>
+                            {app.adopter.hasKids && (
+                              <Badge variant="outline">Tem crianças</Badge>
+                            )}
+                            {app.adopter.hasOtherPets && (
+                              <Badge variant="outline">Tem outros pets</Badge>
                             )}
                           </div>
-                        )}
 
-                        <div className="flex gap-2 pt-2">
-                          <Button
-                            size="sm"
-                            className="gap-2"
-                            onClick={() => {
-                              setSelectedApp(app.id);
-                              setActionType("approve");
-                            }}
-                          >
-                            <CheckCircle className="h-4 w-4" />
-                            Aprovar
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="gap-2"
-                            onClick={() => {
-                              setSelectedApp(app.id);
-                              setActionType("info");
-                            }}
-                          >
-                            <Info className="h-4 w-4" />
-                            Solicitar Mais Info
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            className="gap-2"
-                            onClick={() => {
-                              setSelectedApp(app.id);
-                              setActionType("reject");
-                            }}
-                          >
-                            <XCircle className="h-4 w-4" />
-                            Recusar
-                          </Button>
+                          {/* Status de Perguntas Adicionais */}
+                          {app.additional_questions_requested && (
+                            <div className="flex items-center justify-between gap-2 pt-2 border-t">
+                              <Badge
+                                variant={
+                                  app.additional_questions_answered
+                                    ? "default"
+                                    : "secondary"
+                                }
+                                className="gap-1"
+                              >
+                                <Info className="h-3 w-3" />
+                                {app.additional_questions_answered
+                                  ? "Informações respondidas"
+                                  : "Aguardando informações"}
+                              </Badge>
+                              {app.additional_questions_answered && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="gap-1"
+                                  onClick={() => {
+                                    setSelectedApplicationForAnswers(app);
+                                    setViewAnswersDialogOpen(true);
+                                  }}
+                                >
+                                  <Info className="h-3 w-3" />
+                                  Ver Respostas
+                                </Button>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="flex gap-2 pt-2">
+                            <Button
+                              size="sm"
+                              className="gap-2"
+                              onClick={() => {
+                                setSelectedApp(app.id);
+                                setActionType("approve");
+                              }}
+                            >
+                              <CheckCircle className="h-4 w-4" />
+                              Aprovar
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="gap-2"
+                              onClick={() => {
+                                setSelectedApp(app.id);
+                                setActionType("info");
+                              }}
+                            >
+                              <Info className="h-4 w-4" />
+                              Solicitar Mais Info
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              className="gap-2"
+                              onClick={() => {
+                                setSelectedApp(app.id);
+                                setActionType("reject");
+                              }}
+                            >
+                              <XCircle className="h-4 w-4" />
+                              Recusar
+                            </Button>
+                          </div>
                         </div>
                       </div>
+                    ))
+                  ) : (
+                    <div className="text-center py-8 text-muted-foreground">
+                      <p>Nenhuma candidatura pendente no momento</p>
                     </div>
-                  ))}
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -1511,7 +1537,13 @@ export default function InstitutionDashboard() {
                               size="sm"
                               variant="outline"
                               className="flex-1 gap-1"
+                              disabled={pet.adopted}
                               onClick={() => handleEditPet(pet)}
+                              title={
+                                pet.adopted
+                                  ? "Pet já foi adotado"
+                                  : "Editar informações do pet"
+                              }
                             >
                               <Edit className="h-3 w-3" />
                               Editar
@@ -1708,24 +1740,11 @@ export default function InstitutionDashboard() {
                 </div>
                 <div>
                   <Label htmlFor="edit-city">Cidade *</Label>
-                  <Select defaultValue={institution.city}>
-                    <SelectTrigger id="edit-city">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {[
-                        "São Paulo",
-                        "Rio de Janeiro",
-                        "Belo Horizonte",
-                        "Salvador",
-                        "Curitiba",
-                      ].map((c) => (
-                        <SelectItem key={c} value={c}>
-                          {c}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Input
+                    id="edit-city"
+                    placeholder="Ex: São Paulo, Brasília, etc"
+                    defaultValue={institution.city}
+                  />
                 </div>
                 <div>
                   <Label htmlFor="edit-state">Estado *</Label>

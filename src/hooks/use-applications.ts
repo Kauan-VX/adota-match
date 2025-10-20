@@ -55,9 +55,32 @@ export function useApplications(type: "adopter" | "institution") {
         )
         .eq("adopter_id", adopterData.id);
 
+      if (error) {
+        console.error("❌ ERRO ao buscar applications (adopter):", error);
+        console.error("   Code:", error.code);
+        console.error("   Message:", error.message);
+      }
+
       if (!error && data) {
         // Adicionar log para debug
-        console.log("Applications data (adopter):", data);
+        console.log(
+          "✅ Applications refetched (adopter):",
+          data.length,
+          "applications"
+        );
+        console.log("📋 Raw adopter applications:", data);
+
+        // Log detalhado de CADA aplicação
+        data.forEach((app) => {
+          console.log(`
+🔎 App ID: ${app.id}
+   Pet: ${app.pets?.name}
+   Photos array: ${JSON.stringify(app.pets?.photos)}
+   Photos[0]: ${app.pets?.photos?.[0]}
+   Questions answered: ${(app as any).additional_questions_answered}
+          `);
+        });
+
         setApplications(data);
       }
     } else {
@@ -125,16 +148,37 @@ export function useApplications(type: "adopter" | "institution") {
           pet: {
             id: app.pets.id,
             name: app.pets.name,
+            photos: app.pets.photos || [],
           },
-          compatibility: 0, // Placeholder - pode ser calculado depois
+          compatibility: app.compatibility_score || 0, // Usar score do banco de dados
           message: app.motivation || "",
           additional_questions_requested:
             (app as any).additional_questions_requested || false,
           additional_questions_answered:
             (app as any).additional_questions_answered || false,
+          additional_questions: (app as any).additional_questions || [],
         }));
 
+        console.log("📊 Raw applications data:", data);
         console.log("Applications data (institution):", enrichedData);
+        console.log(
+          "�️ Verificar FOTOS dos pets:",
+          enrichedData.map((e) => ({
+            id: e.id,
+            pet_name: e.pet.name,
+            pet_photos: e.pet.photos,
+          }))
+        );
+        console.log(
+          "�🔍 Verificar additional_questions:",
+          enrichedData.map((e) => ({
+            id: e.id,
+            additional_questions_answered: e.additional_questions_answered,
+            additional_questions_count:
+              (e.additional_questions as any[])?.length || 0,
+            additional_questions_sample: (e.additional_questions as any[])?.[0],
+          }))
+        );
         setApplications(enrichedData as any);
       } else {
         setApplications([]);
@@ -148,9 +192,10 @@ export function useApplications(type: "adopter" | "institution") {
     fetchApplications();
   }, [fetchApplications]);
 
-  const refetch = () => {
+  const refetch = async () => {
     setLoading(true);
-    fetchApplications();
+    await fetchApplications();
+    setLoading(false);
   };
 
   return { applications, loading, setApplications, refetch };

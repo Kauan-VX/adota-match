@@ -7,10 +7,8 @@ export function usePets(institutionId?: string) {
 
   const fetchPets = async () => {
     setLoading(true);
-    let query = supabase
-      .from("pets")
-      .select(
-        `
+    let query = supabase.from("pets").select(
+      `
         *,
         institutions:institution_id (
           id,
@@ -22,8 +20,7 @@ export function usePets(institutionId?: string) {
           name
         )
       `
-      )
-      .eq("is_available", true);
+    );
 
     if (institutionId) {
       query = query.eq("institution_id", institutionId);

@@ -81,15 +81,33 @@ export default function Login() {
         }
 
         // Verificar role do usuário
-        const { data: roleData } = await supabase
+        const { data: roleData, error: roleError } = await supabase
           .from("user_roles")
           .select("role")
           .eq("user_id", data.user.id)
-          .single();
+          .maybeSingle();
 
-        if (roleData?.role === "institution") {
+        // Se não encontrar role, tentar recuperar do user_metadata
+        const userRole =
+          roleData?.role || (data.user as any)?.user_metadata?.role;
+
+        if (userRole === "institution") {
+          // Se não existir user_role mas existe metadados, criar o registro
+          if (!roleData) {
+            await supabase.from("user_roles").insert({
+              user_id: data.user.id,
+              role: "institution",
+            });
+          }
           navigate("/institution");
-        } else if (roleData?.role === "adopter") {
+        } else if (userRole === "adopter") {
+          // Se não existir user_role mas existe metadados, criar o registro
+          if (!roleData) {
+            await supabase.from("user_roles").insert({
+              user_id: data.user.id,
+              role: "adopter",
+            });
+          }
           navigate("/dashboard");
         } else {
           // Usuário sem role definida

@@ -350,22 +350,14 @@ export default function AdopterSignup() {
                       <FormItem className="col-span-2">
                         <FormLabel>Cidade</FormLabel>
                         <FormControl>
-                          <Select
-                            onValueChange={(val) => field.onChange(val)}
-                            value={field.value}
-                          >
-                            <SelectTrigger>
-                              <SelectValue placeholder="Selecione a cidade" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {commonCities.map((c) => (
-                                <SelectItem key={c} value={c}>
-                                  {c}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                          <Input
+                            placeholder="Ex: Rio de Janeiro, São Paulo, etc"
+                            {...field}
+                          />
                         </FormControl>
+                        <FormDescription>
+                          Digite o nome da sua cidade (qualquer município)
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
